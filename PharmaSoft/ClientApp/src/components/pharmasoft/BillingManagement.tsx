@@ -7,26 +7,13 @@ import { buildInvoiceHtml, printElement, printHtmlDirect, printOrderInvoice } fr
 import { exportToExcel, INVOICE_COLUMNS } from '@/lib/excel'
 import { ProductImage } from './ProductImage'
 import { currentActor } from '@/lib/persist'
-import { effectiveStatus, initialPromotions, Promotion } from '@/lib/promotions'
+import { effectiveStatus, Promotion } from '@/lib/promotions'
 import { nextDocumentCode, nowTimeVN, todayVN, vnToISO } from '@/lib/today'
 
 type Tab='invoices'|'promotions'|'returns'
 type InvoiceItem={id:string;name:string;unit:string;quantity:number;price:number;discount:number;returned:number}
 type Invoice={id:string;date:string;time:string;customer:string;phone:string;employee:string;payment:string;status:string;items:InvoiceItem[];order?:DemoOrder}
 type ReturnRecord={id:string;invoiceId:string;productId?:string;date:string;customer:string;employee:string;medicine:string;quantity:number;reason:string;refund:number;status:string}
-const initialInvoices:Invoice[]=[
-  {id:'HD250624-0186',date:'24/06/2025',time:'14:28',customer:'Nguyễn Thị Hồng',phone:'0903 182 456',employee:'Trần Thu Hà',payment:'Tiền mặt',status:'Đã thanh toán',items:[{id:'MED-0001',name:'Panadol Extra 500mg',unit:'Hộp',quantity:2,price:42000,discount:0,returned:0},{id:'MED-0003',name:'Vitamin C DHG 500mg',unit:'Chai',quantity:3,price:98000,discount:5,returned:0},{id:'MED-0012',name:'Khẩu trang y tế 4 lớp',unit:'Hộp',quantity:2,price:54000,discount:0,returned:0}]},
-  {id:'HD250624-0185',date:'24/06/2025',time:'14:16',customer:'Lê Thu Trang',phone:'0918 620 114',employee:'Lê Hoàng Nam',payment:'Chuyển khoản',status:'Đã thanh toán',items:[{id:'MED-0002',name:'Augmentin 625mg',unit:'Hộp',quantity:4,price:176000,discount:0,returned:0},{id:'MED-0005',name:'Omeprazol 20mg',unit:'Hộp',quantity:2,price:65000,discount:0,returned:0}]},
-  {id:'HD250624-0184',date:'24/06/2025',time:'13:52',customer:'Khách lẻ',phone:'—',employee:'Trần Thu Hà',payment:'Tiền mặt',status:'Chưa thanh toán',items:[{id:'MED-0006',name:'Efferalgan 500mg',unit:'Hộp',quantity:2,price:52000,discount:0,returned:0},{id:'MED-0011',name:'Oresol 245',unit:'Gói',quantity:10,price:6500,discount:0,returned:0}]},
-  {id:'HD250624-0183',date:'24/06/2025',time:'13:41',customer:'Phạm Đức Anh',phone:'0938 770 221',employee:'Nguyễn Minh Tuấn',payment:'Thanh toán QR',status:'Đã hoàn tiền',items:[{id:'MED-0007',name:'Berocca Performance',unit:'Tuýp',quantity:3,price:135000,discount:10,returned:3}]},
-  {id:'HD250623-0182',date:'23/06/2025',time:'17:32',customer:'Hoàng Mai Anh',phone:'0912 675 889',employee:'Lê Hoàng Nam',payment:'Chuyển khoản',status:'Đã hủy',items:[{id:'MED-0010',name:'Boganic Traphaco',unit:'Hộp',quantity:2,price:126000,discount:0,returned:0}]},
-  {id:'HD250623-0181',date:'23/06/2025',time:'16:08',customer:'Trần Tuấn Kiệt',phone:'0987 443 220',employee:'Trần Thu Hà',payment:'Chưa chọn',status:'Bản nháp',items:[{id:'MED-0004',name:'Smecta 3g',unit:'Hộp',quantity:1,price:112000,discount:0,returned:0}]},
-]
-const initialReturns:ReturnRecord[]=[
-  {id:'TH-250624-0012',invoiceId:'HD250624-0183',date:'24/06/2025',customer:'Phạm Đức Anh',employee:'Nguyễn Minh Tuấn',medicine:'Berocca Performance',quantity:3,reason:'Sản phẩm chưa mở, khách đổi nhu cầu',refund:364500,status:'Đã duyệt'},
-  {id:'TH-250623-0011',invoiceId:'HD250623-0172',date:'23/06/2025',customer:'Lê Ngọc Thảo',employee:'Trần Thu Hà',medicine:'Panadol Extra 500mg',quantity:1,reason:'Bao bì móp khi nhận hàng',refund:42000,status:'Chờ duyệt'},
-  {id:'TH-250620-0010',invoiceId:'HD250620-0148',date:'20/06/2025',customer:'Nguyễn Văn Minh',employee:'Lê Hoàng Nam',medicine:'Vitamin C DHG 500mg',quantity:2,reason:'Không đủ điều kiện trả hàng',refund:196000,status:'Đã từ chối'},
-]
 const money=(v:number)=>`${Math.round(v).toLocaleString('vi-VN')} VNĐ`
 // Hóa đơn gắn với đơn hàng: dùng đúng số tiền khách trả (đã trừ mã khuyến mãi, cộng phí giao hàng)
 const invoiceTotal=(invoice:Invoice)=>invoice.order?invoice.order.total:invoice.items.reduce((sum,item)=>sum+item.quantity*item.price*(1-item.discount/100),0)
@@ -45,9 +32,9 @@ const statusKind=(status:string)=>status.includes('Đã thanh toán')||status===
 export function BillingManagement({initialTab,initialRecord}:{initialTab:Tab;initialRecord?:string}){
   const commerce=useDemoCommerce()
   const [tab,setTab]=useState<Tab>(initialTab)
-  const [invoices,setInvoices]=usePersistentState('invoices',initialInvoices)
-  const [promotions,setPromotions]=usePersistentState('promotions',initialPromotions)
-  const [returns,setReturns]=usePersistentState('returns',initialReturns)
+  const [invoices,setInvoices]=usePersistentState<Invoice[]>('invoices',[])
+  const [promotions,setPromotions]=usePersistentState<Promotion[]>('promotions',[])
+  const [returns,setReturns]=usePersistentState<ReturnRecord[]>('returns',[])
   const [query,setQuery]=useState('')
   const [status,setStatus]=useState('Tất cả trạng thái')
   const [employee,setEmployee]=useState('Tất cả nhân viên')
@@ -132,9 +119,9 @@ export function BillingManagement({initialTab,initialRecord}:{initialTab:Tab;ini
     const refund=Math.round(item.price*qty*(1-item.discount/100))
     setReturns([{id:nextDocumentCode('TH',returns.map(r=>r.id)),invoiceId:invoice.id,productId:item.id,date:todayVN(),customer:invoice.customer,employee:currentActor(),medicine:item.name,quantity:qty,reason:String(d.get('reason')),refund,status:'Chờ duyệt'},...returns]);setDialog(null);notify('Đã tạo phiếu trả hàng chờ duyệt')
   }
-  function cancelInvoice(){
+  async function cancelInvoice(){
     if(!selectedInvoice)return
-    if(selectedInvoice.order){const response=commerce.cancelOrder(selectedInvoice.order.id,'Nhân viên quản lý hủy hóa đơn');setDialog(null);notify(response.ok?'Đã hủy hóa đơn và hoàn lại tồn kho của đơn':response.message);return}
+    if(selectedInvoice.order){const response=await commerce.cancelOrder(selectedInvoice.order.id,'Nhân viên quản lý hủy hóa đơn');setDialog(null);notify(response.ok?'Đã hủy hóa đơn và hoàn lại tồn kho của đơn':response.message);return}
     setInvoices(invoices.map(i=>i.id===selectedInvoice.id?{...i,status:'Đã hủy'}:i));setDialog(null);notify('Đã hủy hóa đơn, doanh thu không còn được ghi nhận')
   }
   function approveReturn(){

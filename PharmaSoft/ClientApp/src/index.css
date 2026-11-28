@@ -771,3 +771,13 @@ button.popover__footer { width: 100%; border: 0; background: transparent; }
 .store-product-codes { display:grid;gap:2px;color:#68776f;font-size:8px;line-height:1.4;overflow-wrap:anywhere; }.store-product-codes strong { color:#35483d;font-family:ui-monospace,monospace;font-weight:600; }.product-barcode { display:flex;justify-content:center;overflow:hidden;margin:12px 0;border:1px solid #e8eee9;border-radius:8px;background:#fff;padding:6px; }.product-barcode svg { display:block;width:min(100%,320px);height:auto; }.product-barcode [role="status"] { color:#a33;font-size:12px; }
 .scan-dialog { width:min(560px,94vw); }.scan-camera-frame { position:relative;display:grid;min-height:260px;place-items:center;overflow:hidden;margin:0 20px;border-radius:12px;background:#17251d; }.scan-camera-frame video { width:100%;height:300px;object-fit:cover; }.scan-camera-preview--mirrored { transform:scaleX(-1); }.scan-frame-corners { position:absolute;width:min(66%,280px);height:58%;border:2px solid #7dd39b;border-radius:12px;box-shadow:0 0 0 999px #0005;pointer-events:none; }.scan-camera-status { position:absolute;right:10px;bottom:10px;left:10px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:7px;background:#122018d9;padding:8px;color:#fff;font-size:8px;text-align:center; }.scan-manual-form { padding:15px 20px 20px; }.scan-manual-form>.field { display:block; }.scan-manual-form .dialog__footer { padding:13px 0 0; }.scan-error { margin:12px 20px 0; }
 @media(max-width:600px){.global-search { min-width:0; }.global-search input { min-width:0; }.global-search kbd { display:none; }.scan-launch-button { min-width:40px;width:40px;padding:0; }.scan-launch-button span { display:none; }.scan-camera-frame { min-height:220px; }.scan-camera-frame video { height:240px; }}
+
+/* Độ mạnh mật khẩu (đăng ký / đặt lại mật khẩu) */
+.password-strength { display: grid; gap: 5px; margin-top: -4px; }
+.password-strength > div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.password-strength i { height: 4px; border-radius: 4px; background: #e3e9e5; transition: background .2s; }
+.password-strength small { font-size: 11px; font-weight: 600; }
+/* Thông báo lỗi (máy chủ từ chối thao tác) */
+.toast--error { border-color: #f3c9c6; }
+.toast--error > span { background: #fdecea !important; color: #c0392b !important; }
+.button:disabled, .auth-submit:disabled { opacity: .6; cursor: not-allowed; }

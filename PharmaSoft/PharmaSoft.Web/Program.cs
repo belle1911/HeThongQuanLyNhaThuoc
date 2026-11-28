@@ -129,6 +129,8 @@ meApi.MapGet("/me", (HttpContext ctx) => Results.Ok(new { user = AuthService.ToP
     .WithSummary("Thông tin tài khoản đang đăng nhập");
 meApi.MapPost("/logout", async (HttpContext ctx) => { await auth.LogoutAsync(BearerToken(ctx.Request)); return Results.Ok(new { ok = true }); })
     .WithSummary("Đăng xuất (hủy token hiện tại)");
+meApi.MapPost("/logout-others", async (HttpContext ctx) => (await auth.LogoutOthersAsync(Me(ctx), BearerToken(ctx.Request))).ToHttp())
+    .WithSummary("Đăng xuất khỏi các thiết bị khác (giữ phiên hiện tại)");
 meApi.MapPut("/profile", async (HttpContext ctx, ProfileRequest r) => (await auth.UpdateProfileAsync(Me(ctx), r.Name, r.Phone, r.Email)).ToHttp())
     .WithSummary("Cập nhật hồ sơ cá nhân");
 meApi.MapPost("/change-password", async (HttpContext ctx, ChangePasswordRequest r) => (await auth.ChangePasswordAsync(Me(ctx), r.CurrentPassword, r.NewPassword, BearerToken(ctx.Request))).ToHttp())

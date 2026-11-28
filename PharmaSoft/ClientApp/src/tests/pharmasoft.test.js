@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert'
 import { generateOTP, isValidViPhone, maskPhone, createOTPSession, verifyOTP } from '../lib/otp.ts'
 import { INVOICE_COLUMNS, MEDICINE_COLUMNS, SUPPLIER_COLUMNS } from '../lib/excel.ts'
-import { roleMenus, demoUsers } from '../components/pharmasoft/roles.ts'
+import { readFileSync } from 'node:fs'
+import { merge3 } from '../lib/merge.ts'
 import { buildInvoiceHtml } from '../lib/print.ts'
 
 test('OTP logic: generateOTP creates a 6-digit number', () => {
@@ -59,30 +60,27 @@ test('Excel export columns are properly configured', () => {
   assert.ok(SUPPLIER_COLUMNS.length >= 5)
 })
 
-test('RBAC: roles definition and permissions verification', () => {
-  assert.ok(roleMenus.admin.includes('Tổng quan'))
-  assert.ok(roleMenus.admin.includes('Quản lý tài khoản'))
-  assert.ok(roleMenus.pharmacist.includes('Quản lý thuốc'))
-  assert.ok(roleMenus.cashier.includes('Bán hàng'))
-  assert.ok(roleMenus.warehouse.includes('Quản lý kho'))
-  assert.ok(roleMenus.customer.includes('Cửa hàng thuốc'))
-  
-  // Khách hàng không được truy cập Quản trị
-  assert.strictEqual(roleMenus.customer.includes('Quản lý tài khoản'), false)
-  // Thu ngân không được truy cập Cài đặt hệ thống
-  assert.strictEqual(roleMenus.cashier.includes('Cài đặt hệ thống'), false)
+test('Seed: tài khoản mẫu ở backend đủ 7 vai trò', () => {
+  const users = JSON.parse(readFileSync(new URL('../../../PharmaSoft.Web/Seed/users.json', import.meta.url), 'utf8'))
+  assert.strictEqual(users.length, 7)
+  const roles = users.map(u => u.role)
+  for (const role of ['admin', 'manager', 'pharmacist', 'cashier', 'warehouse', 'doctor', 'customer']) assert.ok(roles.includes(role), role)
+  assert.strictEqual(new Set(users.map(u => u.username)).size, 7)
 })
 
-test('Demo users: all 7 roles are defined with credentials', () => {
-  assert.strictEqual(demoUsers.length, 7)
-  const roles = demoUsers.map(u => u.role)
-  assert.ok(roles.includes('admin'))
-  assert.ok(roles.includes('manager'))
-  assert.ok(roles.includes('pharmacist'))
-  assert.ok(roles.includes('cashier'))
-  assert.ok(roles.includes('warehouse'))
-  assert.ok(roles.includes('doctor'))
-  assert.ok(roles.includes('customer'))
+test('Đồng bộ: gộp thay đổi của mình lên dữ liệu mới nhất của server (409)', () => {
+  const base = [{ id: 'A', v: 1 }, { id: 'B', v: 1 }, { id: 'C', v: 1 }]
+  const local = [{ id: 'A', v: 2 }, { id: 'C', v: 1 }, { id: 'D', v: 1 }]            // sửa A, xóa B, thêm D
+  const server = [{ id: 'E', v: 1 }, { id: 'A', v: 1 }, { id: 'B', v: 1 }, { id: 'C', v: 9 }] // người khác thêm E, sửa C
+  const merged = merge3(base, local, server)
+  assert.deepStrictEqual(merged.map(x => x.id), ['E', 'A', 'C', 'D'])
+  assert.strictEqual(merged.find(x => x.id === 'A').v, 2)   // thay đổi của mình được giữ
+  assert.strictEqual(merged.find(x => x.id === 'C').v, 9)   // thay đổi của người khác được giữ
+})
+
+test('Đồng bộ: dữ liệu không có khóa riêng thì giữ bản của mình', () => {
+  assert.deepStrictEqual(merge3({ a: 1 }, { a: 2 }, { a: 3 }), { a: 2 })
+  assert.deepStrictEqual(merge3([1, 2], [1, 2, 3], [1]), [1, 2, 3])
 })
 
 test('Invoice calculations: item discount and subtotal logic', () => {

@@ -16,7 +16,7 @@
   - `MẪU SRS.docx`, `Tuan_03_Backlog.pdf` — mẫu của giảng viên.
   - `CaiDatHeThong.docx` — hướng dẫn cài đặt hệ thống.
 - Mã nguồn nằm trong repo `HeThongQuanLyNhaThuoc/PharmaSoft` (xem `PharmaSoft/README.md`):
-  - `PharmaSoft.Web/` — Backend ASP.NET Core (.NET 8), API `/api/data`, `/api/audit`, `/api/health`.
+  - `PharmaSoft.Web/` — Backend ASP.NET Core (.NET 8), API `/api/auth`, `/api/users`, `/api/shop`, `/api/data`, `/api/audit`, `/api/health`. Dữ liệu mẫu ở `PharmaSoft.Web/Seed`.
   - `ClientApp/` — Frontend React + Vite + Tailwind CSS (thiết kế từ Figma), build ra `PharmaSoft.Web/wwwroot`.
   - `Database/` — Oracle 23ai (28 bảng, Duality View), chạy bằng Docker.
 

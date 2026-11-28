@@ -20,36 +20,6 @@ type Issue={id:string;reason:string;employee:string;date:string;medicine:string;
 type Transfer={id:string;source:string;destination:string;medicine:string;batch:string;quantity:number;date:string;status:string}
 type Stocktake={id:string;warehouse:string;date:string;employee:string;medicine:string;system:number;actual:number;price:number;reason:string;status:string}
 
-const initialStock:Stock[]=[
-  {id:'MED-0001',name:'Panadol Extra 500mg',batch:'LO-2405A18',warehouse:'Kho trung tâm',quantity:126,minimum:50,expiry:'18/09/2026',price:35000,status:'Còn hàng'},
-  {id:'MED-0001',name:'Panadol Extra 500mg',batch:'LO-2408B06',warehouse:'Kho trung tâm',quantity:98,minimum:50,expiry:'06/12/2026',price:35500,status:'Còn hàng'},
-  {id:'MED-0002',name:'Augmentin 625mg',batch:'AUG-2410-08',warehouse:'Kho trung tâm',quantity:42,minimum:50,expiry:'22/01/2026',price:148000,status:'Sắp hết'},
-  {id:'MED-0003',name:'Vitamin C DHG 500mg',batch:'VC-2501-12',warehouse:'Kho trung tâm',quantity:164,minimum:30,expiry:'10/12/2026',price:78000,status:'Còn hàng'},
-  {id:'MED-0004',name:'Smecta 3g',batch:'SM-2308-06',warehouse:'Kho trung tâm',quantity:8,minimum:20,expiry:'06/08/2025',price:89000,status:'Sắp hết hạn'},
-  {id:'MED-0007',name:'Berocca Performance',batch:'BE-2410-20',warehouse:'Kho chi nhánh 02',quantity:67,minimum:15,expiry:'20/10/2025',price:116000,status:'Sắp hết hạn'},
-  {id:'MED-0008',name:'Decolgen Forte',batch:'DC-2304-04',warehouse:'Kho cách ly',quantity:24,minimum:20,expiry:'04/04/2025',price:47000,status:'Đã hết hạn'},
-]
-const initialReceipts:Receipt[]=[
-  {id:'PN-250624-0028',supplier:'Công ty CP Dược Hậu Giang',employee:'Vũ Đức Long',date:'24/06/2025',medicine:'Vitamin C DHG 500mg',batch:'VC-2506-18',manufactured:'18/06/2025',expiry:'18/06/2027',quantity:120,price:78000,status:'Đã nhập kho'},
-  {id:'PN-250624-0027',supplier:'Dược phẩm Imexpharm',employee:'Vũ Đức Long',date:'24/06/2025',medicine:'Augmentin 625mg',batch:'AUG-2505-12',manufactured:'12/05/2025',expiry:'12/05/2027',quantity:80,price:148000,status:'Chờ xác nhận'},
-  {id:'PN-250623-0026',supplier:'Công ty CP Traphaco',employee:'Nguyễn Minh Tuấn',date:'23/06/2025',medicine:'Boganic Traphaco',batch:'BO-2504-02',manufactured:'02/04/2025',expiry:'02/04/2028',quantity:60,price:105000,status:'Bản nháp'},
-  {id:'PN-250620-0025',supplier:'Zuellig Pharma Việt Nam',employee:'Vũ Đức Long',date:'20/06/2025',medicine:'Panadol Extra 500mg',batch:'PA-2505-06',manufactured:'06/05/2025',expiry:'06/05/2027',quantity:200,price:35000,status:'Đã hủy'},
-]
-const initialIssues:Issue[]=[
-  {id:'PX-250624-0016',reason:'Điều chuyển chi nhánh',employee:'Vũ Đức Long',date:'24/06/2025',medicine:'Panadol Extra 500mg',batch:'LO-2405A18',quantity:30,status:'Đã duyệt'},
-  {id:'PX-250624-0015',reason:'Hủy hàng hết hạn',employee:'Nguyễn Minh Tuấn',date:'24/06/2025',medicine:'Decolgen Forte',batch:'DC-2304-04',quantity:12,status:'Chờ duyệt'},
-  {id:'PX-250623-0014',reason:'Hàng hư hỏng',employee:'Vũ Đức Long',date:'23/06/2025',medicine:'Smecta 3g',batch:'SM-2308-06',quantity:2,status:'Bản nháp'},
-]
-const initialTransfers:Transfer[]=[
-  {id:'DC-250624-008',source:'Kho trung tâm',destination:'Kho chi nhánh 02',medicine:'Panadol Extra 500mg',batch:'LO-2405A18',quantity:25,date:'24/06/2025',status:'Đã hoàn tất'},
-  {id:'DC-250623-007',source:'Kho trung tâm',destination:'Kho chi nhánh 03',medicine:'Vitamin C DHG 500mg',batch:'VC-2501-12',quantity:40,date:'23/06/2025',status:'Đang vận chuyển'},
-  {id:'DC-250620-006',source:'Kho chi nhánh 02',destination:'Kho trung tâm',medicine:'Berocca Performance',batch:'BE-2410-20',quantity:10,date:'20/06/2025',status:'Chờ xác nhận'},
-]
-const initialStocktakes:Stocktake[]=[
-  {id:'KK-250624-012',warehouse:'Kho trung tâm',date:'24/06/2025',employee:'Vũ Đức Long',medicine:'Panadol Extra 500mg',system:126,actual:124,price:35000,reason:'Hao hụt trong quá trình bảo quản',status:'Chờ duyệt'},
-  {id:'KK-250620-011',warehouse:'Kho chi nhánh 02',date:'20/06/2025',employee:'Trần Thu Hà',medicine:'Berocca Performance',system:67,actual:67,price:116000,reason:'Không có chênh lệch',status:'Đã duyệt'},
-  {id:'KK-250615-010',warehouse:'Kho trung tâm',date:'15/06/2025',employee:'Vũ Đức Long',medicine:'Smecta 3g',system:10,actual:8,price:89000,reason:'Bao bì hư hỏng',status:'Đã duyệt'},
-]
 const money=(value:number)=>`${Math.round(value).toLocaleString('vi-VN')} VNĐ`
 const tabs:{id:Tab;label:string;icon:IconName}[]=[
   {id:'overview',label:'Tổng quan kho',icon:'archive'},{id:'receipts',label:'Nhập kho',icon:'download'},{id:'issues',label:'Xuất kho',icon:'box'},{id:'transfers',label:'Điều chuyển',icon:'truck'},{id:'stocktakes',label:'Kiểm kê',icon:'clipboard'},{id:'expiry',label:'Quản lý hạn dùng',icon:'calendar'},
@@ -58,11 +28,11 @@ const tabs:{id:Tab;label:string;icon:IconName}[]=[
 export function InventoryManagement({initialTab}:{initialTab:Tab}){
   const [tab,setTab]=useState<Tab>(initialTab)
   const commerce=useDemoCommerce()
-  const [stock,setStock]=usePersistentState('inventory-stock',initialStock)
-  const [receipts,setReceipts]=usePersistentState('inventory-receipts',initialReceipts)
-  const [issues,setIssues]=usePersistentState('inventory-issues',initialIssues)
-  const [transfers,setTransfers]=usePersistentState('inventory-transfers',initialTransfers)
-  const [stocktakes,setStocktakes]=usePersistentState('inventory-stocktakes',initialStocktakes)
+  const [stock,setStock]=usePersistentState<Stock[]>('inventory-stock',[])
+  const [receipts,setReceipts]=usePersistentState<Receipt[]>('inventory-receipts',[])
+  const [issues,setIssues]=usePersistentState<Issue[]>('inventory-issues',[])
+  const [transfers,setTransfers]=usePersistentState<Transfer[]>('inventory-transfers',[])
+  const [stocktakes,setStocktakes]=usePersistentState<Stocktake[]>('inventory-stocktakes',[])
   const [query,setQuery]=useState('')
   const [statusFilter,setStatusFilter]=useState('Tất cả trạng thái')
   const [warehouse,setWarehouse]=useState('Tất cả kho')

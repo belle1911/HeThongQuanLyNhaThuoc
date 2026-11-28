@@ -300,6 +300,18 @@ public class AuthService
         finally { _lock.Release(); }
     }
 
+    public async Task<AuthResult> LogoutOthersAsync(UserAccount me, string? token)
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            RevokeSessions(me.Id, token);
+            await SaveSessionsAsync();
+            return AuthResult.Success(new { message = "Đã đăng xuất tài khoản khỏi các thiết bị khác." });
+        }
+        finally { _lock.Release(); }
+    }
+
     /// <summary>Đăng xuất mọi thiết bị của một tài khoản (khi đổi mật khẩu, bị khóa...). Giữ lại phiên hiện tại nếu có.</summary>
     private void RevokeSessions(string userId, string? keepToken = null)
     {
