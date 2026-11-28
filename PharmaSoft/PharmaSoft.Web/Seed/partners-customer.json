@@ -1,0 +1,67 @@
+[
+  {
+    "id": "KH-008642",
+    "name": "Nguyễn Thị Hồng",
+    "phone": "0903 182 456",
+    "email": "hong.nguyen@gmail.com",
+    "address": "18 Nguyễn Thị Minh Khai, Q.1, TP.HCM",
+    "dob": "12/08/1988",
+    "gender": "Nữ",
+    "level": "Vàng",
+    "points": 2840,
+    "status": "Đang hoạt động",
+    "notes": "Ưu tiên nhận thông báo qua Zalo."
+  },
+  {
+    "id": "KH-008641",
+    "name": "Trần Tuấn Kiệt",
+    "phone": "0987 443 220",
+    "email": "kiet.tran@outlook.com",
+    "address": "72 Lê Văn Sỹ, Q.3, TP.HCM",
+    "dob": "25/11/1992",
+    "gender": "Nam",
+    "level": "Bạc",
+    "points": 1260,
+    "status": "Đang hoạt động",
+    "notes": ""
+  },
+  {
+    "id": "KH-008640",
+    "name": "Hoàng Mai Anh",
+    "phone": "0912 675 889",
+    "email": "maianh.hoang@gmail.com",
+    "address": "115 Điện Biên Phủ, Q. Bình Thạnh, TP.HCM",
+    "dob": "03/04/1985",
+    "gender": "Nữ",
+    "level": "Kim cương",
+    "points": 6520,
+    "status": "Đang hoạt động",
+    "notes": "Khách hàng thân thiết từ năm 2021."
+  },
+  {
+    "id": "KH-008639",
+    "name": "Phạm Đức Minh",
+    "phone": "0938 221 670",
+    "email": "ducminh.pham@gmail.com",
+    "address": "28 Trường Sa, Q. Phú Nhuận, TP.HCM",
+    "dob": "19/02/1997",
+    "gender": "Nam",
+    "level": "Thành viên",
+    "points": 380,
+    "status": "Đang hoạt động",
+    "notes": ""
+  },
+  {
+    "id": "KH-008638",
+    "name": "Lê Ngọc Thảo",
+    "phone": "0908 754 116",
+    "email": "ngocthao.le@gmail.com",
+    "address": "86 Phan Xích Long, Q. Phú Nhuận, TP.HCM",
+    "dob": "08/09/1990",
+    "gender": "Nữ",
+    "level": "Bạc",
+    "points": 980,
+    "status": "Tạm khóa",
+    "notes": "Yêu cầu tạm dừng nhận thông báo."
+  }
+]

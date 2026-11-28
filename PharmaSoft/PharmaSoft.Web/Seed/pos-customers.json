@@ -1,0 +1,23 @@
+[
+  {
+    "id": "KH-008642",
+    "name": "Nguyễn Thị Hồng",
+    "phone": "0903 182 456",
+    "level": "Vàng",
+    "points": 2840
+  },
+  {
+    "id": "KH-008641",
+    "name": "Trần Tuấn Kiệt",
+    "phone": "0987 443 220",
+    "level": "Bạc",
+    "points": 1260
+  },
+  {
+    "id": "KH-008640",
+    "name": "Hoàng Mai Anh",
+    "phone": "0912 675 889",
+    "level": "Kim cương",
+    "points": 6520
+  }
+]

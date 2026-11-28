@@ -1,0 +1,38 @@
+[
+  {
+    "id": "KK-250624-012",
+    "warehouse": "Kho trung tâm",
+    "date": "24/06/2025",
+    "employee": "Vũ Đức Long",
+    "medicine": "Panadol Extra 500mg",
+    "system": 126,
+    "actual": 124,
+    "price": 35000,
+    "reason": "Hao hụt trong quá trình bảo quản",
+    "status": "Chờ duyệt"
+  },
+  {
+    "id": "KK-250620-011",
+    "warehouse": "Kho chi nhánh 02",
+    "date": "20/06/2025",
+    "employee": "Trần Thu Hà",
+    "medicine": "Berocca Performance",
+    "system": 67,
+    "actual": 67,
+    "price": 116000,
+    "reason": "Không có chênh lệch",
+    "status": "Đã duyệt"
+  },
+  {
+    "id": "KK-250615-010",
+    "warehouse": "Kho trung tâm",
+    "date": "15/06/2025",
+    "employee": "Vũ Đức Long",
+    "medicine": "Smecta 3g",
+    "system": 10,
+    "actual": 8,
+    "price": 89000,
+    "reason": "Bao bì hư hỏng",
+    "status": "Đã duyệt"
+  }
+]

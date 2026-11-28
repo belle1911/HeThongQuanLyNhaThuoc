@@ -29,6 +29,7 @@ public interface IDataStore
     Task<string?> GetAsync(string name);
     Task SaveAsync(string name, string json, string actor, IReadOnlyList<AuditEntry> audit);
     Task<IReadOnlyList<AuditRow>> GetAuditAsync(int limit, string? collection);
+    Task DeleteAsync(string name);
 }
 
 /// <summary>Lưu mỗi danh sách thành một file JSON trong thư mục data; nhật ký ở audit.jsonl.</summary>
@@ -120,6 +121,13 @@ public class JsonFileStore : IDataStore
         finally { _lock.Release(); }
     }
 
+    public async Task DeleteAsync(string name)
+    {
+        await _lock.WaitAsync();
+        try { var p = PathOf(name); if (File.Exists(p)) File.Delete(p); }
+        finally { _lock.Release(); }
+    }
+
     public async Task<IReadOnlyList<AuditRow>> GetAuditAsync(int limit, string? collection)
     {
         await _lock.WaitAsync();
@@ -162,6 +170,7 @@ public class OracleDataStore : IDataStore
     public Task<string?> GetAsync(string name) => throw new NotSupportedException();
     public Task SaveAsync(string name, string json, string actor, IReadOnlyList<AuditEntry> audit) => throw new NotSupportedException();
     public Task<IReadOnlyList<AuditRow>> GetAuditAsync(int limit, string? collection) => throw new NotSupportedException();
+    public Task DeleteAsync(string name) => throw new NotSupportedException();
 }
 
 /// <summary>So sánh dữ liệu cũ/mới để sinh nhật ký: thêm/sửa/xóa theo id.</summary>

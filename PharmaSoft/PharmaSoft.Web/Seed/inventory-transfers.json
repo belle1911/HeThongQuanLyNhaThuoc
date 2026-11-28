@@ -1,0 +1,32 @@
+[
+  {
+    "id": "DC-250624-008",
+    "source": "Kho trung tâm",
+    "destination": "Kho chi nhánh 02",
+    "medicine": "Panadol Extra 500mg",
+    "batch": "LO-2405A18",
+    "quantity": 25,
+    "date": "24/06/2025",
+    "status": "Đã hoàn tất"
+  },
+  {
+    "id": "DC-250623-007",
+    "source": "Kho trung tâm",
+    "destination": "Kho chi nhánh 03",
+    "medicine": "Vitamin C DHG 500mg",
+    "batch": "VC-2501-12",
+    "quantity": 40,
+    "date": "23/06/2025",
+    "status": "Đang vận chuyển"
+  },
+  {
+    "id": "DC-250620-006",
+    "source": "Kho chi nhánh 02",
+    "destination": "Kho trung tâm",
+    "medicine": "Berocca Performance",
+    "batch": "BE-2410-20",
+    "quantity": 10,
+    "date": "20/06/2025",
+    "status": "Chờ xác nhận"
+  }
+]

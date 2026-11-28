@@ -1,0 +1,14 @@
+[
+  {
+    "id": 1,
+    "sender": "customer",
+    "text": "Chào bác sĩ, tôi muốn trao đổi một số thông tin sức khỏe tổng quát.",
+    "time": "14:32"
+  },
+  {
+    "id": 2,
+    "sender": "doctor",
+    "text": "Chào bạn. Đây là cuộc trò chuyện mô phỏng. Bạn có thể gửi nội dung để xem luồng trao đổi trong prototype.",
+    "time": "14:33"
+  }
+]

@@ -1,0 +1,57 @@
+[
+  {
+    "id": "NCC-001",
+    "name": "Công ty CP Dược Hậu Giang",
+    "phone": "0292 3891 433",
+    "email": "kinhdoanh@dhgpharma.com.vn",
+    "address": "288 Bis Nguyễn Văn Cừ, Q. Ninh Kiều, Cần Thơ",
+    "tax": "1800156801",
+    "contact": "Nguyễn Hoàng Phúc",
+    "status": "Đang hợp tác",
+    "notes": "Nhà cung cấp chiến lược, giao hàng thứ 2 và thứ 5."
+  },
+  {
+    "id": "NCC-002",
+    "name": "Công ty CP Dược phẩm Imexpharm",
+    "phone": "0277 3851 941",
+    "email": "sales@imexpharm.com",
+    "address": "04 Đường 30/4, P.1, TP. Cao Lãnh, Đồng Tháp",
+    "tax": "1400384433",
+    "contact": "Trần Minh Anh",
+    "status": "Đang hợp tác",
+    "notes": "Chuyên nhóm kháng sinh và thuốc kê đơn."
+  },
+  {
+    "id": "NCC-003",
+    "name": "Công ty CP Traphaco",
+    "phone": "024 3683 0751",
+    "email": "phanphoi@traphaco.com.vn",
+    "address": "75 Yên Ninh, Ba Đình, Hà Nội",
+    "tax": "0100108656",
+    "contact": "Lê Thu Hương",
+    "status": "Đang hợp tác",
+    "notes": "Đối soát công nợ cuối tháng."
+  },
+  {
+    "id": "NCC-004",
+    "name": "Công ty TNHH Zuellig Pharma Việt Nam",
+    "phone": "028 3910 2650",
+    "email": "order.vn@zuelligpharma.com",
+    "address": "KCN Tân Tạo, Q. Bình Tân, TP.HCM",
+    "tax": "0302204179",
+    "contact": "Phạm Quốc Bảo",
+    "status": "Đang hợp tác",
+    "notes": "Nhà phân phối đa quốc gia."
+  },
+  {
+    "id": "NCC-005",
+    "name": "Công ty CP Dược phẩm OPC",
+    "phone": "028 3751 7111",
+    "email": "kinhdoanh@opcpharma.com",
+    "address": "1017 Hồng Bàng, Q.6, TP.HCM",
+    "tax": "0302560110",
+    "contact": "Võ Thanh Sơn",
+    "status": "Tạm ngưng",
+    "notes": "Tạm ngưng nhập hàng từ tháng 05/2025."
+  }
+]

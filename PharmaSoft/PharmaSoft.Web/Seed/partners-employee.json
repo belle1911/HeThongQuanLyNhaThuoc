@@ -1,0 +1,62 @@
+[
+  {
+    "id": "NV-001",
+    "name": "Nguyễn Minh Tuấn",
+    "phone": "0903 456 789",
+    "email": "tuan.nguyen@pharmasoft.vn",
+    "address": "Q. Bình Thạnh, TP.HCM",
+    "position": "Quản lý cửa hàng",
+    "account": "tuan.nguyen",
+    "startDate": "12/03/2021",
+    "status": "Đang làm việc",
+    "notes": "Phụ trách vận hành chi nhánh trung tâm."
+  },
+  {
+    "id": "NV-002",
+    "name": "Trần Thu Hà",
+    "phone": "0987 234 561",
+    "email": "ha.tran@pharmasoft.vn",
+    "address": "Q.3, TP.HCM",
+    "position": "Dược sĩ",
+    "account": "ha.tran",
+    "startDate": "18/07/2022",
+    "status": "Đang làm việc",
+    "notes": "Chứng chỉ hành nghề số CCHN-02861."
+  },
+  {
+    "id": "NV-003",
+    "name": "Lê Hoàng Nam",
+    "phone": "0912 876 345",
+    "email": "nam.le@pharmasoft.vn",
+    "address": "TP. Thủ Đức, TP.HCM",
+    "position": "Dược sĩ",
+    "account": "nam.le",
+    "startDate": "06/01/2023",
+    "status": "Đang làm việc",
+    "notes": "Phụ trách ca chiều."
+  },
+  {
+    "id": "NV-004",
+    "name": "Phạm Ngọc Mai",
+    "phone": "0938 112 220",
+    "email": "mai.pham@pharmasoft.vn",
+    "address": "Q. Tân Bình, TP.HCM",
+    "position": "Thu ngân",
+    "account": "mai.pham",
+    "startDate": "15/09/2023",
+    "status": "Nghỉ phép",
+    "notes": "Nghỉ phép đến 28/06/2025."
+  },
+  {
+    "id": "NV-005",
+    "name": "Vũ Đức Long",
+    "phone": "0908 554 321",
+    "email": "long.vu@pharmasoft.vn",
+    "address": "Q.8, TP.HCM",
+    "position": "Nhân viên kho",
+    "account": "long.vu",
+    "startDate": "22/11/2022",
+    "status": "Đang làm việc",
+    "notes": "Phụ trách nhập kho và kiểm kê."
+  }
+]

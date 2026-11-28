@@ -1,0 +1,93 @@
+[
+  {
+    "id": "TK001",
+    "username": "admin",
+    "password": "Admin@123",
+    "name": "Nguyễn Minh Tuấn",
+    "initials": "MT",
+    "role": "admin",
+    "email": "tuan.nguyen@pharmasoft.vn",
+    "phone": "0903 456 789",
+    "description": "Toàn quyền quản trị hệ thống",
+    "createdAt": "12/03/2025",
+    "status": "active"
+  },
+  {
+    "id": "TK002",
+    "username": "manager01",
+    "password": "Manager@123",
+    "name": "Trần Thu Hà",
+    "initials": "TH",
+    "role": "manager",
+    "email": "ha.tran@pharmasoft.vn",
+    "phone": "0987 234 561",
+    "description": "Điều hành hoạt động nhà thuốc",
+    "createdAt": "18/03/2025",
+    "status": "active"
+  },
+  {
+    "id": "TK003",
+    "username": "duocsi01",
+    "password": "Duocsi@123",
+    "name": "Lê Hoàng Nam",
+    "initials": "HN",
+    "role": "pharmacist",
+    "email": "nam.le@pharmasoft.vn",
+    "phone": "0912 876 345",
+    "description": "Quản lý thuốc và tư vấn tại quầy",
+    "createdAt": "25/03/2025",
+    "status": "active"
+  },
+  {
+    "id": "TK004",
+    "username": "cashier01",
+    "password": "Cashier@123",
+    "name": "Phạm Ngọc Mai",
+    "initials": "NM",
+    "role": "cashier",
+    "email": "mai.pham@pharmasoft.vn",
+    "phone": "0938 112 220",
+    "description": "Bán hàng và thanh toán",
+    "createdAt": "02/04/2025",
+    "status": "active"
+  },
+  {
+    "id": "TK005",
+    "username": "warehouse01",
+    "password": "Warehouse@123",
+    "name": "Vũ Đức Long",
+    "initials": "ĐL",
+    "role": "warehouse",
+    "email": "long.vu@pharmasoft.vn",
+    "phone": "0908 554 321",
+    "description": "Nhập, xuất và kiểm kê kho",
+    "createdAt": "08/04/2025",
+    "status": "active"
+  },
+  {
+    "id": "TK006",
+    "username": "doctor01",
+    "password": "Doctor@123",
+    "name": "BS. Nguyễn Hoàng Anh",
+    "initials": "HA",
+    "role": "doctor",
+    "email": "hoanganh.doctor@pharmasoft.vn",
+    "phone": "0901 286 115",
+    "description": "Quản lý hội thoại chuyên môn",
+    "createdAt": "15/04/2025",
+    "status": "active"
+  },
+  {
+    "id": "KH008642",
+    "username": "customer01",
+    "password": "Customer@123",
+    "name": "Nguyễn Thị Hồng",
+    "initials": "NH",
+    "role": "customer",
+    "email": "hong.nguyen@gmail.com",
+    "phone": "0903 182 456",
+    "description": "Tra cứu và chăm sóc khách hàng",
+    "createdAt": "22/06/2025",
+    "status": "active"
+  }
+]

@@ -1,0 +1,79 @@
+[
+  {
+    "id": "MED-0001",
+    "name": "Panadol Extra 500mg",
+    "batch": "LO-2405A18",
+    "warehouse": "Kho trung tâm",
+    "quantity": 126,
+    "minimum": 50,
+    "expiry": "18/09/2027",
+    "price": 35000,
+    "status": "Còn hàng"
+  },
+  {
+    "id": "MED-0001",
+    "name": "Panadol Extra 500mg",
+    "batch": "LO-2408B06",
+    "warehouse": "Kho trung tâm",
+    "quantity": 98,
+    "minimum": 50,
+    "expiry": "06/12/2027",
+    "price": 35500,
+    "status": "Còn hàng"
+  },
+  {
+    "id": "MED-0002",
+    "name": "Augmentin 625mg",
+    "batch": "AUG-2410-08",
+    "warehouse": "Kho trung tâm",
+    "quantity": 42,
+    "minimum": 50,
+    "expiry": "22/01/2028",
+    "price": 148000,
+    "status": "Sắp hết"
+  },
+  {
+    "id": "MED-0003",
+    "name": "Vitamin C DHG 500mg",
+    "batch": "VC-2501-12",
+    "warehouse": "Kho trung tâm",
+    "quantity": 164,
+    "minimum": 30,
+    "expiry": "10/12/2027",
+    "price": 78000,
+    "status": "Còn hàng"
+  },
+  {
+    "id": "MED-0004",
+    "name": "Smecta 3g",
+    "batch": "SM-2308-06",
+    "warehouse": "Kho trung tâm",
+    "quantity": 8,
+    "minimum": 20,
+    "expiry": "15/01/2027",
+    "price": 89000,
+    "status": "Sắp hết hạn"
+  },
+  {
+    "id": "MED-0007",
+    "name": "Berocca Performance",
+    "batch": "BE-2410-20",
+    "warehouse": "Kho chi nhánh 02",
+    "quantity": 67,
+    "minimum": 15,
+    "expiry": "20/10/2027",
+    "price": 116000,
+    "status": "Sắp hết hạn"
+  },
+  {
+    "id": "MED-0008",
+    "name": "Decolgen Forte",
+    "batch": "DC-2304-04",
+    "warehouse": "Kho cách ly",
+    "quantity": 24,
+    "minimum": 20,
+    "expiry": "04/04/2025",
+    "price": 47000,
+    "status": "Đã hết hạn"
+  }
+]
