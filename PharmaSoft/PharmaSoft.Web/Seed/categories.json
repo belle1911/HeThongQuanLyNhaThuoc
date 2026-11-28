@@ -1,0 +1,51 @@
+[
+  {
+    "id": "DM001",
+    "name": "Giảm đau – Hạ sốt",
+    "count": 128,
+    "description": "Nhóm thuốc hỗ trợ giảm đau và hạ sốt",
+    "status": "Đang sử dụng"
+  },
+  {
+    "id": "DM002",
+    "name": "Kháng sinh",
+    "count": 86,
+    "description": "Thuốc kê đơn điều trị nhiễm khuẩn",
+    "status": "Đang sử dụng"
+  },
+  {
+    "id": "DM003",
+    "name": "Vitamin & khoáng chất",
+    "count": 214,
+    "description": "Sản phẩm bổ sung vitamin và khoáng chất",
+    "status": "Đang sử dụng"
+  },
+  {
+    "id": "DM004",
+    "name": "Tiêu hóa",
+    "count": 156,
+    "description": "Thuốc và sản phẩm hỗ trợ đường tiêu hóa",
+    "status": "Đang sử dụng"
+  },
+  {
+    "id": "DM005",
+    "name": "Cảm cúm – Hô hấp",
+    "count": 105,
+    "description": "Thuốc không kê đơn cho triệu chứng cảm cúm",
+    "status": "Đang sử dụng"
+  },
+  {
+    "id": "DM006",
+    "name": "Da liễu",
+    "count": 92,
+    "description": "Thuốc dùng ngoài và sản phẩm chăm sóc da",
+    "status": "Đang sử dụng"
+  },
+  {
+    "id": "DM007",
+    "name": "Tim mạch – Huyết áp",
+    "count": 74,
+    "description": "Thuốc kê đơn tim mạch và huyết áp",
+    "status": "Tạm ẩn"
+  }
+]

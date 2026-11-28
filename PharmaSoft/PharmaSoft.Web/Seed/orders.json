@@ -1,0 +1,102 @@
+[
+  {
+    "id": "DH59886538",
+    "invoiceId": "HD59886538",
+    "customerId": "KH008642",
+    "customerName": "Nguyễn Thị Hồng",
+    "phone": "0903 182 456",
+    "address": "128 Nguyễn Thị Minh Khai, Phường 6, Quận 3, TP.HCM",
+    "note": "Giao giờ hành chính, gọi trước khi giao.",
+    "createdAt": "08:18:06 11/11/2026",
+    "items": [
+      {
+        "productId": "MED-0001",
+        "name": "Panadol Extra 500mg",
+        "unit": "Hộp",
+        "quantity": 1,
+        "unitPrice": 42000,
+        "discount": 5,
+        "lineTotal": 39900
+      }
+    ],
+    "subtotal": 42000,
+    "promotionCode": "",
+    "discount": 2100,
+    "shippingFee": 30000,
+    "surcharge": 0,
+    "total": 69900,
+    "paymentMethod": "COD",
+    "paymentStatus": "Chưa thanh toán",
+    "orderStatus": "Đã tiếp nhận",
+    "transactionId": "",
+    "timeline": [
+      {
+        "time": "08:18:06 11/11/2026",
+        "label": "Đơn hàng được tạo",
+        "actor": "Nguyễn Thị Hồng"
+      },
+      {
+        "time": "08:18:10 11/11/2026",
+        "label": "Đã giữ tồn kho cho đơn hàng",
+        "actor": "Hệ thống PHARMASOFT"
+      }
+    ]
+  },
+  {
+    "id": "DH250624-0186",
+    "invoiceId": "HD250624-0186",
+    "customerId": "KH008642",
+    "customerName": "Nguyễn Thị Hồng",
+    "phone": "0903 182 456",
+    "address": "45 Lê Duẩn, Bến Nghé, Quận 1, TP.HCM",
+    "note": "Đơn mua định kỳ hàng tháng",
+    "createdAt": "14:28:00 24/06/2025",
+    "items": [
+      {
+        "productId": "MED-0001",
+        "name": "Panadol Extra 500mg",
+        "unit": "Hộp",
+        "quantity": 2,
+        "unitPrice": 42000,
+        "discount": 0,
+        "lineTotal": 84000
+      },
+      {
+        "productId": "MED-0003",
+        "name": "Vitamin C DHG 500mg",
+        "unit": "Chai",
+        "quantity": 3,
+        "unitPrice": 98000,
+        "discount": 5,
+        "lineTotal": 279300
+      }
+    ],
+    "subtotal": 378000,
+    "promotionCode": "HEALTH10",
+    "discount": 37800,
+    "shippingFee": 0,
+    "surcharge": 0,
+    "total": 340200,
+    "paymentMethod": "Chuyển khoản",
+    "paymentStatus": "Đã thanh toán",
+    "orderStatus": "Hoàn tất",
+    "transactionId": "GD250624881",
+    "timeline": [
+      {
+        "time": "14:28:00 24/06/2025",
+        "label": "Đơn hàng được tạo",
+        "actor": "Nguyễn Thị Hồng"
+      },
+      {
+        "time": "14:30:15 24/06/2025",
+        "label": "Thanh toán thành công qua QR ngân hàng",
+        "actor": "Hệ thống PHARMASOFT"
+      },
+      {
+        "time": "16:00:00 24/06/2025",
+        "label": "Giao hàng thành công",
+        "actor": "Shipper GHTK"
+      }
+    ]
+  }
+]

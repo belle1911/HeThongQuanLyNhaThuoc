@@ -1,0 +1,32 @@
+[
+  {
+    "id": "PX-250624-0016",
+    "reason": "Điều chuyển chi nhánh",
+    "employee": "Vũ Đức Long",
+    "date": "24/06/2025",
+    "medicine": "Panadol Extra 500mg",
+    "batch": "LO-2405A18",
+    "quantity": 30,
+    "status": "Đã duyệt"
+  },
+  {
+    "id": "PX-250624-0015",
+    "reason": "Hủy hàng hết hạn",
+    "employee": "Nguyễn Minh Tuấn",
+    "date": "24/06/2025",
+    "medicine": "Decolgen Forte",
+    "batch": "DC-2304-04",
+    "quantity": 12,
+    "status": "Chờ duyệt"
+  },
+  {
+    "id": "PX-250623-0014",
+    "reason": "Hàng hư hỏng",
+    "employee": "Vũ Đức Long",
+    "date": "23/06/2025",
+    "medicine": "Smecta 3g",
+    "batch": "SM-2308-06",
+    "quantity": 2,
+    "status": "Bản nháp"
+  }
+]

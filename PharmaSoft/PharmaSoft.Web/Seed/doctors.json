@@ -1,0 +1,42 @@
+[
+  {
+    "id": 1,
+    "name": "BS. Nguyễn Hoàng Anh",
+    "initials": "HA",
+    "specialty": "Nội tổng quát",
+    "experience": "12 năm kinh nghiệm",
+    "status": "Đang trực tuyến",
+    "next": "Có thể trao đổi ngay",
+    "color": "green"
+  },
+  {
+    "id": 2,
+    "name": "BS. Trần Minh Châu",
+    "initials": "MC",
+    "specialty": "Dược lâm sàng",
+    "experience": "9 năm kinh nghiệm",
+    "status": "Đang trực tuyến",
+    "next": "Có thể trao đổi ngay",
+    "color": "blue"
+  },
+  {
+    "id": 3,
+    "name": "BS. Lê Thùy Dương",
+    "initials": "TD",
+    "specialty": "Nhi khoa",
+    "experience": "10 năm kinh nghiệm",
+    "status": "Đang bận",
+    "next": "Rảnh sau khoảng 15 phút",
+    "color": "purple"
+  },
+  {
+    "id": 4,
+    "name": "BS. Phạm Quốc Việt",
+    "initials": "QV",
+    "specialty": "Da liễu",
+    "experience": "15 năm kinh nghiệm",
+    "status": "Ngoại tuyến",
+    "next": "Trực tuyến lúc 18:00",
+    "color": "orange"
+  }
+]

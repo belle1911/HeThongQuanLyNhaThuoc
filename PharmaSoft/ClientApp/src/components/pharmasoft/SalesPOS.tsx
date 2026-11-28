@@ -2,7 +2,7 @@ import { currentActor, usePersistentState } from '@/lib/persist'
 import { FormEvent, useMemo, useRef, useState } from 'react'
 import { Badge, Button, Icon } from './App'
 import { printElement } from '@/lib/print'
-import { evaluatePromotion, initialPromotions, markPromotionUsed } from '@/lib/promotions'
+import { evaluatePromotion, markPromotionUsed, Promotion } from '@/lib/promotions'
 import { initialsOf, nowTimeVN, todayVN } from '@/lib/today'
 import { DemoOrder, DemoProduct, deriveStatus, isExpired, useDemoCommerce } from './DemoCommerce'
 import { ProductImage } from './ProductImage'
@@ -13,11 +13,6 @@ type CartItem = Product & { quantity: number; discount: number }
 type Customer = { id: string; name: string; phone: string; level: string; points: number }
 type PaymentMethod = 'Tiền mặt' | 'Chuyển khoản' | 'Thanh toán QR'
 
-const initialCustomers: Customer[] = [
-  { id: 'KH-008642', name: 'Nguyễn Thị Hồng', phone: '0903 182 456', level: 'Vàng', points: 2840 },
-  { id: 'KH-008641', name: 'Trần Tuấn Kiệt', phone: '0987 443 220', level: 'Bạc', points: 1260 },
-  { id: 'KH-008640', name: 'Hoàng Mai Anh', phone: '0912 675 889', level: 'Kim cương', points: 6520 },
-]
 const money = (value: number) => `${Math.round(value).toLocaleString('vi-VN')} VNĐ`
 
 export function SalesPOS() {
@@ -27,7 +22,7 @@ export function SalesPOS() {
   const [query, setQuery] = useState('')
   const [barcode, setBarcode] = useState('')
   const [category, setCategory] = useState('Tất cả')
-  const [customers, setCustomers] = usePersistentState('pos-customers', initialCustomers)
+  const [customers, setCustomers] = usePersistentState<Customer[]>('pos-customers', [])
   const [customer, setCustomer] = useState<Customer | null>(null)
   const [customerSearch, setCustomerSearch] = useState('')
   const [customerOpen, setCustomerOpen] = useState(false)
@@ -36,7 +31,7 @@ export function SalesPOS() {
   const [promoCode, setPromoCode] = useState('')
   // Chỉ lưu mã đã áp dụng; số tiền giảm được tính lại mỗi khi giỏ hàng thay đổi
   const [appliedCode, setAppliedCode] = useState<string | null>(null)
-  const [promotions, setPromotions] = usePersistentState('promotions', initialPromotions)
+  const [promotions, setPromotions] = usePersistentState<Promotion[]>('promotions', [])
   const [dialog, setDialog] = useState<'customer' | 'confirm' | 'success' | 'failure' | 'cancel' | null>(null)
   const [toast, setToast] = useState('')
   const [invoiceNo, setInvoiceNo] = useState('')

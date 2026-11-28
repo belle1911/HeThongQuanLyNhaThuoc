@@ -19,7 +19,21 @@ mở bằng trình duyệt khác vẫn thấy. Lịch sử thao tác nằm ở m
 | Bác sĩ | doctor01 | Doctor@123 |
 | Khách hàng | customer01 | Customer@123 |
 
+Màn hình đăng nhập có danh sách tài khoản mẫu (lấy từ server). Tài khoản nào đã đổi mật khẩu sẽ tự ẩn khỏi danh sách.
+
 Xóa toàn bộ dữ liệu đã lưu để về dữ liệu mẫu ban đầu: tắt app, xóa thư mục `PharmaSoft.Web/data`.
+Dữ liệu mẫu nằm ở `PharmaSoft.Web/Seed/*.json`, được nạp tự động khi collection chưa có dữ liệu.
+
+## Đăng nhập, đăng ký và phân quyền
+- Mật khẩu được băm PBKDF2 trên server (`data/private/users.json`), không bao giờ gửi về giao diện.
+- Đăng nhập trả về token, giao diện gửi kèm header `Authorization: Bearer <token>`. Không chọn "Ghi nhớ đăng nhập" thì phiên hết hạn sau 12 giờ, có chọn thì 30 ngày.
+- Sai mật khẩu 5 lần thì tài khoản bị khóa đăng nhập 5 phút. Mỗi IP gọi API xác thực tối đa 30 lần/phút.
+- Đăng ký khách hàng và quên mật khẩu đều xác minh bằng OTP 6 số (hết hạn 5 phút, tối đa 5 lần nhập sai).
+  Chưa cấu hình SMTP thì mã OTP hiện ngay trên màn hình (chế độ demo). Muốn gửi email thật, điền mục `Smtp` trong `appsettings.json`.
+- Mỗi vai trò chỉ đọc/ghi được một số collection; server kiểm tra ở mọi request (xem `PharmaSoft.Web/Auth/Permissions.cs` hoặc `GET /api/auth/permissions`).
+  Khách hàng chỉ thấy đơn hàng của chính mình, không thấy giá nhập; đặt/hủy đơn qua `/api/shop` (server kiểm tra tồn kho, hạn dùng, mã khuyến mãi).
+- Quản trị viên / Quản lý quản lý tài khoản ở menu **Quản lý tài khoản** (`/api/users`). Quản lý không sửa được tài khoản Quản trị viên / Quản lý.
+- Thử API tại http://localhost:5080/api-docs: gọi `POST /api/auth/login`, bấm **Authorize** và dán token.
 
 ## Chạy với Oracle 23ai + Docker + DBeaver (1 lệnh)
 Mở Docker Desktop (đợi Running), mở thư mục PharmaSoft trong VS Code, vào Terminal và gõ:
@@ -32,6 +46,7 @@ Dữ liệu web lưu vào `APP_DATA` (JSON) và `APP_AUDIT`, đồng thời tự
 Nếu có lỗi: gửi file `Database/schema-log.txt` hoặc nội dung terminal.
 
 ## Cấu trúc
-- `PharmaSoft.Web/` : ASP.NET Core. `wwwroot/` là giao diện đã build. API: `/api/data`, `/api/audit`, `/api/health`.
+- `PharmaSoft.Web/` : ASP.NET Core. `wwwroot/` là giao diện đã build. API: `/api/auth`, `/api/users`, `/api/shop`, `/api/data`, `/api/audit`, `/api/health`.
+  `Auth/` xác thực + phân quyền, `Shop/` đặt hàng, `Storage/` lưu trữ + nạp dữ liệu mẫu, `Seed/` dữ liệu mẫu.
 - `ClientApp/`      : mã nguồn giao diện (React) từ Figma. Sửa xong chạy `npm install` rồi `npm run build` (kết quả ghi vào `wwwroot`).
 - `Database/`       : schema Oracle 23ai đầy đủ (28 bảng, Duality View) để phát triển tiếp.

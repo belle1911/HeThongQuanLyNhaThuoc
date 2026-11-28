@@ -157,3 +157,13 @@ export const INVENTORY_COLUMNS: ExcelColumn[] = [
   { key: 'status', label: 'Trạng thái', width: 18 },
 ]
 
+
+/** Đọc sheet đầu tiên của file Excel/CSV thành mảng object, khóa là tiêu đề cột (dòng 1). */
+export async function readExcelRows(file: File): Promise<Record<string, string>[]> {
+  const XLSX = await import('xlsx')
+  const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' })
+  const sheet = workbook.Sheets[workbook.SheetNames[0]]
+  if (!sheet) return []
+  return XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '', raw: false })
+    .map(row => Object.fromEntries(Object.entries(row).map(([k, v]) => [k.trim(), String(v ?? '').trim()])))
+}

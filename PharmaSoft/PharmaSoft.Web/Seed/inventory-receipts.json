@@ -1,0 +1,54 @@
+[
+  {
+    "id": "PN-250624-0028",
+    "supplier": "Công ty CP Dược Hậu Giang",
+    "employee": "Vũ Đức Long",
+    "date": "24/06/2025",
+    "medicine": "Vitamin C DHG 500mg",
+    "batch": "VC-2506-18",
+    "manufactured": "18/06/2025",
+    "expiry": "18/06/2027",
+    "quantity": 120,
+    "price": 78000,
+    "status": "Đã nhập kho"
+  },
+  {
+    "id": "PN-250624-0027",
+    "supplier": "Dược phẩm Imexpharm",
+    "employee": "Vũ Đức Long",
+    "date": "24/06/2025",
+    "medicine": "Augmentin 625mg",
+    "batch": "AUG-2505-12",
+    "manufactured": "12/05/2025",
+    "expiry": "12/05/2027",
+    "quantity": 80,
+    "price": 148000,
+    "status": "Chờ xác nhận"
+  },
+  {
+    "id": "PN-250623-0026",
+    "supplier": "Công ty CP Traphaco",
+    "employee": "Nguyễn Minh Tuấn",
+    "date": "23/06/2025",
+    "medicine": "Boganic Traphaco",
+    "batch": "BO-2504-02",
+    "manufactured": "02/04/2025",
+    "expiry": "02/04/2028",
+    "quantity": 60,
+    "price": 105000,
+    "status": "Bản nháp"
+  },
+  {
+    "id": "PN-250620-0025",
+    "supplier": "Zuellig Pharma Việt Nam",
+    "employee": "Vũ Đức Long",
+    "date": "20/06/2025",
+    "medicine": "Panadol Extra 500mg",
+    "batch": "PA-2505-06",
+    "manufactured": "06/05/2025",
+    "expiry": "06/05/2027",
+    "quantity": 200,
+    "price": 35000,
+    "status": "Đã hủy"
+  }
+]

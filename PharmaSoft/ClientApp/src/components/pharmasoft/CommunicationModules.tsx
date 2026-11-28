@@ -1,4 +1,4 @@
-import { usePersistentState } from '@/lib/persist'
+import { readCollection, useCollection, usePersistentState } from '@/lib/persist'
 import { todayVN } from '@/lib/today'
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import { Badge, Button, Icon } from './App'
@@ -6,19 +6,8 @@ import { ProductImage } from './ProductImage'
 
 type ChatMessage={id:number;sender:'user'|'bot';text:string;time:string;products?:Medicine[];error?:boolean;doctorReferral?:boolean}
 type Medicine={id:string;name:string;category:string;price:string;stock:number;unit:string;expiry:string;ingredient:string;color:string;prescription?:boolean;usage?:string;precautions?:string}
-const medicines:Medicine[]=[
-  {id:'MED-0001',name:'Panadol Extra 500mg',category:'Giảm đau – Hạ sốt',price:'42.000 VNĐ',stock:286,unit:'Hộp',expiry:'18/09/2026',ingredient:'Paracetamol 500mg, Caffeine 65mg',color:'green',prescription:false,usage:'Người lớn: 1-2 viên mỗi 4-6 giờ khi đau hoặc sốt. Tối đa 8 viên/ngày (4g Paracetamol).',precautions:'Không dùng chung với các thuốc khác chứa Paracetamol; không uống rượu bia trong thời gian dùng thuốc; thận trọng người suy gan, thận.'},
-  {id:'MED-0006',name:'Efferalgan 500mg',category:'Giảm đau – Hạ sốt',price:'52.000 VNĐ',stock:118,unit:'Hộp',expiry:'15/11/2026',ingredient:'Paracetamol 500mg (dạng sủi)',color:'red',prescription:false,usage:'Hòa tan hoàn toàn 1 viên trong 150-200ml nước lọc. Uống sau khi tan hết bọt khí. Cách nhau 4-6 giờ nếu còn sốt/đau.',precautions:'Viên sủi chứa muối Natri (~412mg/viên), thận trọng với người ăn kiêng muối, cao huyết áp. Không uống quá 4g/ngày.'},
-  {id:'MED-0003',name:'Vitamin C DHG 500mg',category:'Vitamin & khoáng chất',price:'98.000 VNĐ',stock:164,unit:'Chai',expiry:'10/12/2026',ingredient:'Acid ascorbic (Vitamin C) 500mg',color:'orange',prescription:false,usage:'Người lớn: 1 viên/ngày, uống vào buổi sáng hoặc trưa sau bữa ăn. Uống kèm nhiều nước.',precautions:'Tránh uống sau 16h vì có thể gây mất ngủ và lắng đọng tạo sỏi thận oxalat; thận trọng người có tiền sử sỏi thận.'},
-  {id:'MED-0007',name:'Berocca Performance',category:'Vitamin & khoáng chất',price:'135.000 VNĐ',stock:67,unit:'Tuýp',expiry:'20/10/2025',ingredient:'Vitamin nhóm B, Vitamin C, Kẽm, Magie, Canxi',color:'yellow',prescription:false,usage:'1 viên sủi/ngày. Hòa tan vào 200ml nước lọc, uống vào buổi sáng để nạp năng lượng.',precautions:'Nước tiểu có thể chuyển màu vàng sáng do Vitamin B2 (vô hại); không uống quá liều khuyến nghị; chứa muối natri.'},
-  {id:'MED-0004',name:'Smecta 3g',category:'Tiêu hóa',price:'112.000 VNĐ',stock:8,unit:'Hộp',expiry:'06/08/2025',ingredient:'Diosmectite 3g',color:'purple',prescription:false,usage:'Người lớn: 3 gói/ngày chia 3 lần. Pha gói bột vào khoảng 50ml nước ấm hoặc thức ăn sệt.',precautions:'Uống cách xa bữa ăn và cách các loại thuốc khác ít nhất 2 giờ vì Diosmectite có thể làm giảm hấp thu thuốc khác. Bắt buộc bù nước điện giải kèm theo.'},
-  {id:'MED-0005',name:'Omeprazol 20mg',category:'Tiêu hóa',price:'65.000 VNĐ',stock:96,unit:'Hộp',expiry:'28/03/2027',ingredient:'Omeprazole 20mg (Ức chế bơm proton PPI)',color:'cyan',prescription:true,usage:'1 viên/ngày vào buổi sáng trước khi ăn 30-60 phút. Nuốt nguyên viên, không nhai hoặc nghiền nát hạt vi bao.',precautions:'Thuốc kê đơn (Rx). Cần theo dõi của bác sĩ nếu dùng trên 8 tuần; có thể tương tác với Clopidogrel, Diazepam.'},
-  {id:'MED-0002',name:'Augmentin 625mg',category:'Kháng sinh',price:'176.000 VNĐ',stock:42,unit:'Hộp',expiry:'22/01/2026',ingredient:'Amoxicillin 500mg + Acid clavulanic 125mg',color:'blue',prescription:true,usage:'THUỐC KÊ ĐƠN BẮT BUỘC. Liều thông thường người lớn: 1 viên x 2-3 lần/ngày ngay đầu bữa ăn để giảm khó chịu dạ dày.',precautions:'BẮT BUỘC có đơn bác sĩ. Chống chỉ định người dị ứng Penicillin. Phải dùng đủ liệu trình 7-10 ngày, không tự ý ngưng thuốc tránh kháng kháng sinh.'},
-  {id:'MED-0008',name:'Decolgen Forte',category:'Cảm cúm – Hô hấp',price:'63.000 VNĐ',stock:24,unit:'Hộp',expiry:'04/04/2025',ingredient:'Paracetamol 500mg, Phenylephrine 10mg, Chlorpheniramine 2mg',color:'gray',prescription:false,usage:'Người lớn: 1-2 viên/lần, 3-4 lần/ngày sau khi ăn.',precautions:'Có thể gây buồn ngủ, khô miệng; không lái xe hay vận hành máy móc sau khi uống; thận trọng người tăng huyết áp, cường giáp.'},
-  {id:'MED-0010',name:'Boganic Traphaco',category:'Gan – Mật',price:'126.000 VNĐ',stock:74,unit:'Hộp',expiry:'08/12/2026',ingredient:'Cao Actisô, Cao Biển súc (Rau đắng), Cao Bìm bìm',color:'orange',prescription:false,usage:'Người lớn: 1-2 viên/lần, ngày 3 lần sau bữa ăn.',precautions:'Không dùng cho người bị tắc mật, viêm gan cấp tính, người tỳ vị hư hàn tiêu chảy.'},
-  {id:'MED-0011',name:'Oresol 245',category:'Tiêu hóa',price:'6.500 VNĐ',stock:320,unit:'Gói',expiry:'25/06/2026',ingredient:'Natri clorid, Kali clorid, Natri citrat, Glucose khan',color:'blue',prescription:false,usage:'Pha đúng 1 gói vào đúng thể tích nước sôi để nguội ghi trên bao bì (200ml). Uống từng ngụm nhỏ dần trong ngày.',precautions:'BẮT BUỘC pha đúng thể tích nước; không chia nhỏ gói; dung dịch đã pha chỉ uống trong 24 giờ.'},
-  {id:'MED-0012',name:'Khẩu trang y tế 4 lớp',category:'Thiết bị y tế',price:'54.000 VNĐ',stock:84,unit:'Hộp',expiry:'Không áp dụng',ingredient:'Vải không dệt kháng khuẩn cao cấp 4 lớp',color:'cyan',prescription:false,usage:'Đeo che kín mũi và miệng, điều chỉnh nẹp mũi ôm sát.',precautions:'Khẩu trang dùng một lần, thay mới khi bị bẩn hoặc ướt.'},
-]
+/** Dữ liệu tra cứu của chatbot lấy từ máy chủ (collection "chatbot-medicines") */
+const chatMedicines=()=>readCollection<Medicine[]>('chatbot-medicines',[])
 const suggestions=['Thuốc giảm đau hạ sốt','Cách dùng Panadol Extra','Triệu chứng cảm cúm','Thuốc dạ dày Omeprazol','Kháng sinh Augmentin','Lưu ý khi dùng Paracetamol']
 const now=()=>new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})
 
@@ -36,11 +25,11 @@ export function MedicineChatbot({onNavigate}:{onNavigate?:(view:string)=>void}){
     {id:1,title:'Tư vấn thuốc giảm đau, sốt',preview:'Panadol Extra, Efferalgan 500mg...',date:'Hôm nay',messages:[welcome]},
     {id:2,title:'Cách dùng Oresol và Smecta',preview:'Pha đúng 200ml nước, bù điện giải...',date:'Hôm qua',messages:[
       {id:1,sender:'user',text:'Bị tiêu chảy nên uống thuốc gì và pha Oresol thế nào?',time:'10:15'},
-      {id:2,sender:'bot',text:'💧 TƯ VẤN TIÊU CHẢY & BÙ NƯỚC ĐIỆN GIẢI:\n\n• Ưu tiên số 1: Bù nước bằng Oresol 245. BẮT BUỘC pha đúng 1 gói vào 200ml nước sôi để nguội, uống từng ngụm nhỏ sau mỗi lần đi ngoài.\n• Giảm tiêu chảy: Dùng Smecta 3g (uống cách xa bữa ăn và cách các thuốc khác ít nhất 2 giờ).\n• Lưu ý: Nếu đi ngoài phân có máu, mất nước mắt trũng hoặc sốt cao, cần đến cơ sở y tế ngay.',time:'10:16',products:medicines.filter(m=>m.id==='MED-0004'||m.id==='MED-0011')}
+      {id:2,sender:'bot',text:'💧 TƯ VẤN TIÊU CHẢY & BÙ NƯỚC ĐIỆN GIẢI:\n\n• Ưu tiên số 1: Bù nước bằng Oresol 245. BẮT BUỘC pha đúng 1 gói vào 200ml nước sôi để nguội, uống từng ngụm nhỏ sau mỗi lần đi ngoài.\n• Giảm tiêu chảy: Dùng Smecta 3g (uống cách xa bữa ăn và cách các thuốc khác ít nhất 2 giờ).\n• Lưu ý: Nếu đi ngoài phân có máu, mất nước mắt trũng hoặc sốt cao, cần đến cơ sở y tế ngay.',time:'10:16',products:chatMedicines().filter(m=>m.id==='MED-0004'||m.id==='MED-0011')}
     ]},
     {id:3,title:'Cảnh báo kháng sinh Augmentin',preview:'Thuốc kê đơn, cần đơn bác sĩ...',date:'22/06/2025',messages:[
       {id:1,sender:'user',text:'Tôi bị đau họng có uống được Augmentin không?',time:'16:20'},
-      {id:2,sender:'bot',text:'⚠️ CẢNH BÁO AN TOÀN — THUỐC KÊ ĐƠN (Rx):\n\nAugmentin 625mg là KHÁNG SINH KÊ ĐƠN BẮT BUỘC. Đa số đau họng thông thường là do virus, kháng sinh không có tác dụng và có thể gây dị ứng, rối loạn đường ruột hoặc vi khuẩn kháng thuốc.\n\n👨‍⚕️ Khuyến nghị: Bạn hãy súc họng nước muối ấm, uống nhiều nước và đi khám Bác sĩ hoặc bấm "Chat bác sĩ" để được chẩn đoán chính xác.',time:'16:21',products:medicines.filter(m=>m.id==='MED-0002'),doctorReferral:true}
+      {id:2,sender:'bot',text:'⚠️ CẢNH BÁO AN TOÀN — THUỐC KÊ ĐƠN (Rx):\n\nAugmentin 625mg là KHÁNG SINH KÊ ĐƠN BẮT BUỘC. Đa số đau họng thông thường là do virus, kháng sinh không có tác dụng và có thể gây dị ứng, rối loạn đường ruột hoặc vi khuẩn kháng thuốc.\n\n👨‍⚕️ Khuyến nghị: Bạn hãy súc họng nước muối ấm, uống nhiều nước và đi khám Bác sĩ hoặc bấm "Chat bác sĩ" để được chẩn đoán chính xác.',time:'16:21',products:chatMedicines().filter(m=>m.id==='MED-0002'),doctorReferral:true}
     ]}
   ])
   const bottom=useRef<HTMLDivElement>(null)
@@ -56,37 +45,37 @@ export function MedicineChatbot({onNavigate}:{onNavigate?:(view:string)=>void}){
 
     // 2. Thuốc kê đơn & Kháng sinh (Prescription Guardrails)
     if(lower.includes('augmentin')||lower.includes('kháng sinh')||lower.includes('amoxicillin')||lower.includes('cephalexin')||lower.includes('azithromycin')||lower.includes('ciprofloxacin')||lower.includes('huyết áp')||lower.includes('amlodipine')||lower.includes('tiểu đường')||lower.includes('insulin')||lower.includes('an thần')||lower.includes('thuốc ngủ')||lower.includes('diazepam')||lower.includes('corticoid')||lower.includes('prednisolone')){
-      const match=medicines.filter(m=>m.prescription||m.category.includes('Kháng sinh')||lower.includes(m.name.toLowerCase()))
-      return {text:'⚠️ CẢNH BÁO AN TOÀN — THUỐC KÊ ĐƠN (Rx):\n\nThuốc bạn đang tra cứu là THUỐC KÊ ĐƠN BẮT BUỘC. Theo quy định của Bộ Y tế và tiêu chuẩn thực hành dược:\n• Chatbot tuyệt đối không tự ý chẩn đoán hoặc hướng dẫn sử dụng kháng sinh/thuốc kê đơn khi chưa có chỉ định của bác sĩ.\n• Tự ý dùng thuốc kê đơn có thể gây kháng kháng sinh, sốc phản vệ hoặc tổn thương chức năng gan/thận.\n\n👨‍⚕️ Hướng dẫn cho bạn:\n1. Tham khảo ý kiến Bác sĩ chuyên khoa (bấm "Chat bác sĩ" trên menu để kết nối ngay).\n2. Xuất trình đơn thuốc hợp lệ từ cơ sở y tế khi mua thuốc tại quầy PHARMASOFT.',products:match.length?match:medicines.filter(m=>m.id==='MED-0002'),doctorReferral:true}
+      const match=chatMedicines().filter(m=>m.prescription||m.category.includes('Kháng sinh')||lower.includes(m.name.toLowerCase()))
+      return {text:'⚠️ CẢNH BÁO AN TOÀN — THUỐC KÊ ĐƠN (Rx):\n\nThuốc bạn đang tra cứu là THUỐC KÊ ĐƠN BẮT BUỘC. Theo quy định của Bộ Y tế và tiêu chuẩn thực hành dược:\n• Chatbot tuyệt đối không tự ý chẩn đoán hoặc hướng dẫn sử dụng kháng sinh/thuốc kê đơn khi chưa có chỉ định của bác sĩ.\n• Tự ý dùng thuốc kê đơn có thể gây kháng kháng sinh, sốc phản vệ hoặc tổn thương chức năng gan/thận.\n\n👨‍⚕️ Hướng dẫn cho bạn:\n1. Tham khảo ý kiến Bác sĩ chuyên khoa (bấm "Chat bác sĩ" trên menu để kết nối ngay).\n2. Xuất trình đơn thuốc hợp lệ từ cơ sở y tế khi mua thuốc tại quầy PHARMASOFT.',products:match.length?match:chatMedicines().filter(m=>m.id==='MED-0002'),doctorReferral:true}
     }
 
     // 3. Triệu chứng đau đầu / sốt
     if(lower.includes('giảm đau')||lower.includes('hạ sốt')||lower.includes('đau đầu')||lower.includes('nhức đầu')||lower.includes('sốt')||lower.includes('đau răng')||lower.includes('đau cơ')||lower.includes('panadol')||lower.includes('efferalgan')){
-      const prods=medicines.filter(m=>m.category.includes('Giảm đau'))
+      const prods=chatMedicines().filter(m=>m.category.includes('Giảm đau'))
       return {text:'💊 TƯ VẤN TRIỆU CHỨNG ĐAU ĐẦU / SỐT THÔNG THƯỜNG:\n\n• Hoạt chất không kê đơn ưu tiên: Paracetamol (Panadol Extra 500mg, Efferalgan 500mg viên sủi).\n• Liều dùng tham khảo: Người lớn 1 viên 500mg (hoặc tối đa 2 viên nếu đau nhiều), cách nhau 4-6 giờ. Tối đa 4g (8 viên 500mg)/ngày.\n\n⚠️ Lưu ý an toàn:\n- Tuyệt đối KHÔNG uống rượu bia khi dùng thuốc (nguy cơ hủy hoại tế bào gan cấp tính).\n- Nghỉ ngơi nơi thoáng khí, chườm ấm trán/nách/bẹn và uống nhiều nước.\n- Nếu sốt cao trên 39°C kéo dài trên 3 ngày không hạ, cần đến bệnh viện khám ngay.',products:prods}
     }
 
     // 4. Cảm cúm, hắt hơi, sổ mũi
     if(lower.includes('cảm cúm')||lower.includes('sổ mũi')||lower.includes('nghẹt mũi')||lower.includes('chảy nước mũi')||lower.includes('hắt hơi')||lower.includes('cảm lạnh')||lower.includes('decolgen')){
-      const prods=medicines.filter(m=>m.id==='MED-0008'||m.id==='MED-0003'||m.id==='MED-0007')
+      const prods=chatMedicines().filter(m=>m.id==='MED-0008'||m.id==='MED-0003'||m.id==='MED-0007')
       return {text:'🤧 TƯ VẤN CẢM CÚM, NGHẸT MŨI, SỔ MŨI:\n\n• Thuốc tham khảo: Decolgen Forte (giảm nghẹt mũi, hắt hơi, hạ sốt nhẹ), xịt rửa mũi bằng nước muối sinh lý NaCl 0.9%.\n• Tăng sức đề kháng: Bổ sung Vitamin C DHG 500mg hoặc Berocca sủi giúp cơ thể nhanh hồi phục.\n\n⚠️ Lưu ý an toàn:\n- Thuốc cảm thường có hoạt chất kháng histamin gây buồn ngủ, tránh lái xe hoặc làm việc trên cao.\n- Giữ ấm cổ ngực, uống nhiều nước ấm pha mật ong gừng.\n- Nếu kèm khó thở hoặc sốt cao kéo dài trên 7 ngày, cần đến bệnh viện khám.',products:prods}
     }
 
     // 5. Đau dạ dày, ợ chua, trào ngược
     if(lower.includes('dạ dày')||lower.includes('đau bao tử')||lower.includes('ợ chua')||lower.includes('ợ nóng')||lower.includes('trào ngược')||lower.includes('omeprazol')){
-      const prods=medicines.filter(m=>m.id==='MED-0005')
+      const prods=chatMedicines().filter(m=>m.id==='MED-0005')
       return {text:'🫄 TƯ VẤN ĐAU DẠ DÀY / Ợ CHUA / TRÀO NGƯỢC:\n\n• Sản phẩm tham khảo: Omeprazol 20mg (giảm tiết acid dịch vị dạ dày).\n• Cách dùng đúng: Uống 1 viên vào buổi sáng trước bữa ăn 30-60 phút. Nuốt nguyên viên với nước lọc, không nhai hoặc nghiền nát.\n\n⚠️ Lưu ý an toàn & chế độ sinh hoạt:\n- Ăn đúng giờ, không để bụng quá đói hoặc quá no; tránh đồ cay nóng, nhiều dầu mỡ, kiêng rượu bia, cà phê.\n- Không nằm ngay sau khi ăn (chờ tối thiểu 2-3 tiếng).\n- Omeprazol là thuốc cần theo dõi. Nếu đau dữ dội, nôn ra máu hoặc sụt cân nhanh, hãy đến cơ sở y tế nội soi dạ dày ngay.',products:prods}
     }
 
     // 6. Tiêu chảy, rối loạn tiêu hóa, bù nước
     if(lower.includes('tiêu chảy')||lower.includes('đi ngoài')||lower.includes('ngộ độc')||lower.includes('smecta')||lower.includes('oresol')||lower.includes('rối loạn tiêu hóa')||lower.includes('bù nước')){
-      const prods=medicines.filter(m=>m.id==='MED-0004'||m.id==='MED-0011')
+      const prods=chatMedicines().filter(m=>m.id==='MED-0004'||m.id==='MED-0011')
       return {text:'💧 TƯ VẤN TIÊU CHẢY & RỐI LOẠN TIÊU HÓA:\n\n• Nguyên tắc quan trọng nhất: BÙ NƯỚC VÀ ĐIỆN GIẢI KỊP THỜI.\n• Sản phẩm tham khảo:\n  1. Oresol 245: BẮT BUỘC pha đúng 1 gói vào 200ml nước sôi để nguội, uống từng ngụm nhỏ rải rác.\n  2. Smecta 3g: Hấp phụ độc tố và bảo vệ niêm mạc ruột. Uống cách xa bữa ăn và cách xa các thuốc khác ít nhất 2 giờ.\n\n⚠️ Cảnh báo an toàn:\n- Nếu đi ngoài nhiều lần kiệt sức, phân có máu hoặc sốt cao, cần đưa người bệnh đến cơ sở y tế ngay.',products:prods}
     }
 
     // 7. Ho, đau rát họng, viêm họng
     if(lower.includes('đau họng')||lower.includes('rát họng')||lower.includes('viêm họng')||lower.includes('ho')||lower.includes('khản tiếng')){
-      const prods=medicines.filter(m=>m.id==='MED-0003'||m.id==='MED-0006')
+      const prods=chatMedicines().filter(m=>m.id==='MED-0003'||m.id==='MED-0006')
       return {text:'🫁 TƯ VẤN HO & ĐAU RÁT HỌNG:\n\n• Chăm sóc tại nhà: Súc họng bằng nước muối sinh lý ấm 3-4 lần/ngày, uống nhiều nước ấm, ngậm chanh mật ong hoặc viên ngậm thảo dược.\n• Hỗ trợ: Bổ sung Vitamin C 500mg tăng cường miễn dịch.\n\n⚠️ Lưu ý an toàn:\n- Đa số viêm họng cấp là do virus, KHÔNG tự ý mua kháng sinh uống khi chưa có chỉ định của bác sĩ.\n- Nếu ho khạc đờm đặc màu xanh/vàng kèm sốt cao, hoặc đau rát họng kéo dài trên 1 tuần, hãy đi khám tai mũi họng.',products:prods}
     }
 
@@ -97,7 +86,7 @@ export function MedicineChatbot({onNavigate}:{onNavigate?:(view:string)=>void}){
 
     // 9. Mệt mỏi, suy nhược, bổ sung vitamin
     if(lower.includes('vitamin')||lower.includes('mệt mỏi')||lower.includes('suy nhược')||lower.includes('tăng đề kháng')||lower.includes('uể oải')||lower.includes('berocca')){
-      const prods=medicines.filter(m=>m.category.includes('Vitamin'))
+      const prods=chatMedicines().filter(m=>m.category.includes('Vitamin'))
       return {text:'✨ TƯ VẤN NÂNG CAO SỨC KHỎE & BỔ SUNG VITAMIN:\n\n• Sản phẩm tham khảo:\n  1. Vitamin C DHG 500mg: Tăng sức đề kháng, chống oxy hóa, hỗ trợ hấp thu sắt.\n  2. Berocca Performance: Tổ hợp Vitamin nhóm B, C, Kẽm, Magie giúp phục hồi thể lực và giảm căng thẳng trí não.\n\n⚠️ Cách sử dụng tối ưu:\n- Uống vào buổi sáng hoặc trưa sau bữa ăn. KHÔNG uống buổi tối muộn (dễ gây mất ngủ, nguy cơ lắng cặn sỏi thận oxalat).\n- Uống kèm tối thiểu 1.5 - 2 lít nước lọc trong ngày.',products:prods}
     }
 
@@ -129,7 +118,7 @@ export function MedicineChatbot({onNavigate}:{onNavigate?:(view:string)=>void}){
     }
 
     // 13. Tìm kiếm theo tên thuốc cụ thể
-    const matchedProducts=medicines.filter(m=>lower.includes(m.name.toLowerCase())||lower.includes(m.id.toLowerCase())||lower.includes(m.ingredient.toLowerCase().split(',')[0].trim()))
+    const matchedProducts=chatMedicines().filter(m=>lower.includes(m.name.toLowerCase())||lower.includes(m.id.toLowerCase())||lower.includes(m.ingredient.toLowerCase().split(',')[0].trim()))
     if(matchedProducts.length>0){
       const p=matchedProducts[0]
       return {
@@ -256,36 +245,28 @@ export function MedicineChatbot({onNavigate}:{onNavigate?:(view:string)=>void}){
 
 type Doctor={id:number;name:string;initials:string;specialty:string;experience:string;status:'Đang trực tuyến'|'Đang bận'|'Ngoại tuyến';next:string;color:string}
 type LiveMessage={id:number;sender:'customer'|'doctor';text:string;time:string;image?:boolean}
-const doctors:Doctor[]=[
-  {id:1,name:'BS. Nguyễn Hoàng Anh',initials:'HA',specialty:'Nội tổng quát',experience:'12 năm kinh nghiệm',status:'Đang trực tuyến',next:'Có thể trao đổi ngay',color:'green'},
-  {id:2,name:'BS. Trần Minh Châu',initials:'MC',specialty:'Dược lâm sàng',experience:'9 năm kinh nghiệm',status:'Đang trực tuyến',next:'Có thể trao đổi ngay',color:'blue'},
-  {id:3,name:'BS. Lê Thùy Dương',initials:'TD',specialty:'Nhi khoa',experience:'10 năm kinh nghiệm',status:'Đang bận',next:'Rảnh sau khoảng 15 phút',color:'purple'},
-  {id:4,name:'BS. Phạm Quốc Việt',initials:'QV',specialty:'Da liễu',experience:'15 năm kinh nghiệm',status:'Ngoại tuyến',next:'Trực tuyến lúc 18:00',color:'orange'},
-]
-const initialLiveMessages:LiveMessage[]=[{id:1,sender:'customer',text:'Chào bác sĩ, tôi muốn trao đổi một số thông tin sức khỏe tổng quát.',time:'14:32'},{id:2,sender:'doctor',text:'Chào bạn. Đây là cuộc trò chuyện mô phỏng. Bạn có thể gửi nội dung để xem luồng trao đổi trong prototype.',time:'14:33'}]
 
 export function DoctorChat({defaultPortal='customer',demoDoctorAuthenticated=false}:{defaultPortal?:'customer'|'doctor';demoDoctorAuthenticated?:boolean}){
   const [portal,setPortal]=useState<'customer'|'doctor'>(defaultPortal)
   const [doctorAuthenticated,setDoctorAuthenticated]=useState(demoDoctorAuthenticated)
   const [selectedDoctor,setSelectedDoctor]=useState<Doctor|null>(null)
   const [conversation,setConversation]=useState(false)
-  const [messages,setMessages]=usePersistentState<LiveMessage[]>('live-chat',initialLiveMessages)
+  const [messages,setMessages]=usePersistentState<LiveMessage[]>('live-chat',[])
+  const doctors=useCollection<Doctor[]>('doctors',[])
   const [input,setInput]=useState('')
   const [doctorInput,setDoctorInput]=useState('')
   const [doctorOnline,setDoctorOnline]=useState(true)
   const [ended,setEnded]=useState(false)
   const [unreadForDoctor,setUnreadForDoctor]=useState(2)
   const [unreadForCustomer,setUnreadForCustomer]=useState(0)
-  const [loginError,setLoginError]=useState('')
   const bottom=useRef<HTMLDivElement>(null)
   useEffect(()=>bottom.current?.scrollIntoView({behavior:'smooth'}),[messages,portal])
   function sendCustomer(e:FormEvent){e.preventDefault();if(!input.trim()||ended)return;setMessages([...messages,{id:Date.now(),sender:'customer',text:input.trim(),time:now()}]);setInput('');setUnreadForDoctor(unreadForDoctor+1)}
   function sendDoctor(e:FormEvent){e.preventDefault();if(!doctorInput.trim()||ended)return;setMessages([...messages,{id:Date.now(),sender:'doctor',text:doctorInput.trim(),time:now()}]);setDoctorInput('');setUnreadForCustomer(unreadForCustomer+1)}
-  function login(e:FormEvent<HTMLFormElement>){e.preventDefault();const d=new FormData(e.currentTarget);if(d.get('username')==='doctor01'&&d.get('password')==='Doctor@123'){setDoctorAuthenticated(true);setLoginError('')}else setLoginError('Tên đăng nhập hoặc mật khẩu không chính xác.')}
   function switchPortal(next:'customer'|'doctor'){setPortal(next);if(next==='doctor')setUnreadForDoctor(0);else setUnreadForCustomer(0)}
   return <div className="doctor-module">
-    <div className="doctor-simulation-banner"><Icon name="doctor"/><div><strong>Mô phỏng trò chuyện – Không có bác sĩ thật đang kết nối</strong><span>Phiên bản thực tế cần API backend, xác thực bác sĩ, cơ sở dữ liệu và WebSocket để giao tiếp thời gian thực.</span></div><div className="portal-switch"><button className={portal==='customer'?'active':''} onClick={()=>switchPortal('customer')}>Giao diện khách hàng{unreadForCustomer>0&&<b>{unreadForCustomer}</b>}</button><button className={portal==='doctor'?'active':''} onClick={()=>switchPortal('doctor')}>Cổng bác sĩ{unreadForDoctor>0&&<b>{unreadForDoctor}</b>}</button></div></div>
-    {portal==='customer'?<CustomerDoctorView doctors={doctors} selected={selectedDoctor} setSelected={setSelectedDoctor} conversation={conversation} start={()=>{if(selectedDoctor?.status==='Đang trực tuyến'){setConversation(true);setEnded(false)}}} messages={messages} input={input} setInput={setInput} send={sendCustomer} ended={ended} end={()=>setEnded(true)} bottom={bottom}/>:!doctorAuthenticated?<DoctorLogin error={loginError} onSubmit={login}/>:<DoctorDashboard online={doctorOnline} setOnline={setDoctorOnline} messages={messages} input={doctorInput} setInput={setDoctorInput} send={sendDoctor} ended={ended} end={()=>setEnded(true)} unread={unreadForDoctor} bottom={bottom} logout={()=>setDoctorAuthenticated(false)}/>}
+    <div className="doctor-simulation-banner"><Icon name="doctor"/><div><strong>Trò chuyện với bác sĩ</strong><span>Tin nhắn được lưu trên máy chủ và tự cập nhật khoảng 15 giây một lần.</span></div><div className="portal-switch"><button className={portal==='customer'?'active':''} onClick={()=>switchPortal('customer')}>Giao diện khách hàng{unreadForCustomer>0&&<b>{unreadForCustomer}</b>}</button><button className={portal==='doctor'?'active':''} onClick={()=>switchPortal('doctor')}>Cổng bác sĩ{unreadForDoctor>0&&<b>{unreadForDoctor}</b>}</button></div></div>
+    {portal==='customer'?<CustomerDoctorView doctors={doctors} selected={selectedDoctor} setSelected={setSelectedDoctor} conversation={conversation} start={()=>{if(selectedDoctor?.status==='Đang trực tuyến'){setConversation(true);setEnded(false)}}} messages={messages} input={input} setInput={setInput} send={sendCustomer} ended={ended} end={()=>setEnded(true)} bottom={bottom}/>:!doctorAuthenticated?<DoctorOnly/>:<DoctorDashboard online={doctorOnline} setOnline={setDoctorOnline} messages={messages} input={doctorInput} setInput={setDoctorInput} send={sendDoctor} ended={ended} end={()=>setEnded(true)} unread={unreadForDoctor} bottom={bottom} logout={()=>setDoctorAuthenticated(false)}/>}
   </div>
 }
 
@@ -296,5 +277,5 @@ function CustomerDoctorView({doctors,selected,setSelected,conversation,start,mes
 
 function LiveChatHeader({doctor,ended,onEnd}:{doctor:Doctor;ended:boolean;onEnd:()=>void}){return <header className="live-chat-header"><span className={`doctor-avatar ${doctor.color}`}>{doctor.initials}<i className="online"/></span><div><strong>{doctor.name}</strong><small>{doctor.specialty} • {ended?'Cuộc trò chuyện đã kết thúc':'Đang trực tuyến (mô phỏng)'}</small></div><button className="icon-button"><Icon name="file"/></button><button className="end-chat-button" onClick={onEnd} disabled={ended}>Kết thúc</button></header>}
 function LiveMessages({messages,bottom}:{messages:LiveMessage[];bottom:React.RefObject<HTMLDivElement|null>}){return <div className="live-messages"><div className="chat-date-divider"><span>Hôm nay, {todayVN()}</span></div>{messages.map(message=><div className={`live-message ${message.sender}`} key={message.id}>{message.sender==='doctor'&&<span className="doctor-avatar small green">HA</span>}<div><div>{message.image&&<span className="image-attachment"><Icon name="file"/>hinh-anh-dinh-kem.jpg</span>}{message.text}</div><time>{message.time}{message.sender==='customer'&&<Icon name="check" size={11}/>}</time></div></div>)}<div ref={bottom}/></div>}
-function DoctorLogin({error,onSubmit}:{error:string;onSubmit:(e:FormEvent<HTMLFormElement>)=>void}){return <div className="doctor-login-shell card"><section className="doctor-login-visual"><span><Icon name="doctor" size={32}/></span><h2>Cổng thông tin bác sĩ</h2><p>Quản lý các cuộc hội thoại mô phỏng với khách hàng trên PHARMASOFT.</p><div><Icon name="shield"/><span>Giao diện dành cho tài khoản bác sĩ được xác thực trong sản phẩm thực tế.</span></div></section><section className="doctor-login-form"><span>ĐĂNG NHẬP BÁC SĨ</span><h2>Chào mừng trở lại</h2><p>Đăng nhập để quản lý các cuộc trò chuyện.</p>{error&&<div className="auth-alert"><Icon name="help"/><div><strong>Đăng nhập thất bại</strong><span>{error}</span></div></div>}<form onSubmit={onSubmit}><label className="field"><span>Tên đăng nhập</span><div className="auth-input"><Icon name="doctor"/><input name="username" placeholder="Tên đăng nhập bác sĩ"/></div></label><label className="field"><span>Mật khẩu</span><div className="auth-input"><Icon name="shield"/><input name="password" type="password" placeholder="Mật khẩu"/></div></label><button className="auth-submit">Đăng nhập cổng bác sĩ</button></form><div className="demo-login"><Icon name="help"/><span>Tài khoản mẫu: <strong>doctor01</strong> / <strong>Doctor@123</strong></span></div></section></div>}
+function DoctorOnly(){return <div className="doctor-login-shell card"><section className="doctor-login-visual"><span><Icon name="doctor" size={32}/></span><h2>Cổng thông tin bác sĩ</h2><p>Quản lý các cuộc hội thoại tư vấn với khách hàng trên PHARMASOFT.</p><div><Icon name="shield"/><span>Quyền truy cập được xác định theo vai trò của tài khoản đăng nhập.</span></div></section><section className="doctor-login-form"><span>CHỈ DÀNH CHO BÁC SĨ</span><h2>Bạn không có quyền vào cổng bác sĩ</h2><p>Vui lòng đăng nhập bằng tài khoản có vai trò Bác sĩ để trả lời khách hàng.</p></section></div>}
 function DoctorDashboard({online,setOnline,messages,input,setInput,send,ended,end,unread,bottom,logout}:{online:boolean;setOnline:(x:boolean)=>void;messages:LiveMessage[];input:string;setInput:(x:string)=>void;send:(e:FormEvent)=>void;ended:boolean;end:()=>void;unread:number;bottom:React.RefObject<HTMLDivElement|null>;logout:()=>void}){return <div className="doctor-dashboard card"><aside className="doctor-dashboard-sidebar"><div className="doctor-account"><span className="doctor-avatar large green">HA<i className={online?'online':'offline'}/></span><div><strong>BS. Nguyễn Hoàng Anh</strong><small>Nội tổng quát</small></div></div><label className="online-toggle"><span><i/>Trạng thái</span><button className={online?'active':''} onClick={()=>setOnline(!online)}><i/><b>{online?'Đang trực tuyến':'Ngoại tuyến'}</b></button></label><nav><button className="active"><Icon name="bell"/>Cuộc trò chuyện đến{unread>0&&<b>{unread}</b>}</button><button><Icon name="doctor"/>Đang tư vấn <span>1</span></button><button><Icon name="archive"/>Lịch sử <span>18</span></button><button><Icon name="users"/>Thông tin bệnh nhân</button></nav><button className="doctor-logout" onClick={logout}><Icon name="logout"/>Đăng xuất</button></aside><section className="doctor-queue"><header><h2>Cuộc trò chuyện</h2><p>1 hội thoại đang hoạt động</p></header><div className="queue-tabs"><button className="active">Đang chờ <span>1</span></button><button>Đang xử lý</button></div><button className="queue-item active"><span className="doctor-avatar blue">NH</span><div><strong>Nguyễn Thị Hồng</strong><small>{messages.at(-1)?.text}</small><time>Vừa xong</time></div>{unread>0&&<b>{unread}</b>}</button><div className="queue-history-label">GẦN ĐÂY</div><button className="queue-item"><span className="doctor-avatar gray">TK</span><div><strong>Trần Tuấn Kiệt</strong><small>Cuộc trò chuyện đã kết thúc</small><time>Hôm qua</time></div></button></section><section className="doctor-reply-panel"><header className="doctor-patient-header"><span className="doctor-avatar blue">NH</span><div><strong>Nguyễn Thị Hồng</strong><small>Mã KH-008642 • Hạng Vàng</small></div><button className="icon-button"><Icon name="users"/></button><button className="end-chat-button" onClick={end} disabled={ended}>Kết thúc tư vấn</button></header><div className="patient-info-strip"><div><small>NĂM SINH</small><strong>1988</strong></div><div><small>GIỚI TÍNH</small><strong>Nữ</strong></div><div><small>SỐ ĐIỆN THOẠI</small><strong>0903 182 456</strong></div><div><small>GHI CHÚ</small><strong>Hội thoại mô phỏng</strong></div></div><LiveMessages messages={messages} bottom={bottom}/>{ended?<div className="conversation-ended"><Icon name="check"/><div><strong>Đã kết thúc cuộc trò chuyện</strong><span>Hội thoại được lưu vào lịch sử mô phỏng.</span></div></div>:<form className="live-composer doctor-compose" onSubmit={send}><button type="button"><Icon name="file"/></button><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Nhập phản hồi cho khách hàng..."/><button className="send-button" disabled={!input.trim()}><Icon name="chevron"/></button><small>Phản hồi sẽ xuất hiện trong giao diện khách hàng của prototype.</small></form>}</section></div>}

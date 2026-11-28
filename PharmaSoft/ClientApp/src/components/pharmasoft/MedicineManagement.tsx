@@ -1,35 +1,33 @@
-import { usePersistentState } from '@/lib/persist'
+import { fetchAudit, useCollection, usePersistentState, type AuditRow } from '@/lib/persist'
+import { errorMessage } from '@/lib/api'
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Badge, Button, Icon } from './App'
-import { DemoProduct, useDemoCommerce } from './DemoCommerce'
-import { exportToExcel, MEDICINE_COLUMNS } from '@/lib/excel'
+import { DemoProduct, deriveStatus, useDemoCommerce } from './DemoCommerce'
+import { exportToExcel, MEDICINE_COLUMNS, readExcelRows } from '@/lib/excel'
 import { ProductBarcode } from './ProductBarcode'
 import { ProductImage } from './ProductImage'
 
 type Medicine = DemoProduct
-type Category = { id: string; name: string; count: number; description: string; status: 'Đang sử dụng' | 'Tạm ẩn' }
+type Category = { id: string; name: string; count?: number; description: string; status: 'Đang sử dụng' | 'Tạm ẩn'; updatedAt?: string }
 type Batch = { number: string; manufactured: string; expiry: string; quantity: number; purchase: number; supplier: string; status: string }
 
-const initialCategories: Category[] = [
-  { id: 'DM001', name: 'Giảm đau – Hạ sốt', count: 128, description: 'Nhóm thuốc hỗ trợ giảm đau và hạ sốt', status: 'Đang sử dụng' },
-  { id: 'DM002', name: 'Kháng sinh', count: 86, description: 'Thuốc kê đơn điều trị nhiễm khuẩn', status: 'Đang sử dụng' },
-  { id: 'DM003', name: 'Vitamin & khoáng chất', count: 214, description: 'Sản phẩm bổ sung vitamin và khoáng chất', status: 'Đang sử dụng' },
-  { id: 'DM004', name: 'Tiêu hóa', count: 156, description: 'Thuốc và sản phẩm hỗ trợ đường tiêu hóa', status: 'Đang sử dụng' },
-  { id: 'DM005', name: 'Cảm cúm – Hô hấp', count: 105, description: 'Thuốc không kê đơn cho triệu chứng cảm cúm', status: 'Đang sử dụng' },
-  { id: 'DM006', name: 'Da liễu', count: 92, description: 'Thuốc dùng ngoài và sản phẩm chăm sóc da', status: 'Đang sử dụng' },
-  { id: 'DM007', name: 'Tim mạch – Huyết áp', count: 74, description: 'Thuốc kê đơn tim mạch và huyết áp', status: 'Tạm ẩn' },
-]
-const sampleBatches: Batch[] = [
-  { number: 'LO-2405A18', manufactured: '18/05/2024', expiry: '18/09/2026', quantity: 126, purchase: 35000, supplier: 'Công ty Dược phẩm GSK Việt Nam', status: 'Đang bán' },
-  { number: 'LO-2408B06', manufactured: '06/08/2024', expiry: '06/12/2026', quantity: 98, purchase: 35500, supplier: 'Công ty CP Dược liệu Trung ương 2', status: 'Đang bán' },
-  { number: 'LO-2501C12', manufactured: '12/01/2025', expiry: '12/05/2027', quantity: 62, purchase: 36000, supplier: 'Công ty TNHH Zuellig Pharma', status: 'Chờ bán' },
-]
 const money = (value: number) => `${value.toLocaleString('vi-VN')} VNĐ`
+type StockBatch = { id: string; name: string; batch: string; warehouse: string; quantity: number; expiry: string; price: number; status: string }
+type ReceiptBatch = { batch: string; supplier: string; manufactured?: string; medicine: string }
+/** Các lô của một thuốc, lấy từ tồn kho theo lô và phiếu nhập trên máy chủ. */
+function useBatches(medicine: Medicine): Batch[] {
+  const stock = useCollection<StockBatch[]>('inventory-stock', [])
+  const receipts = useCollection<ReceiptBatch[]>('inventory-receipts', [])
+  return useMemo(() => stock
+    .filter(s => s.id === medicine.id || s.name.trim().toLowerCase() === medicine.name.trim().toLowerCase())
+    .map(s => { const r = receipts.find(x => x.batch === s.batch); return { number: s.batch, manufactured: r?.manufactured || '—', expiry: s.expiry, quantity: s.quantity, purchase: s.price, supplier: r?.supplier || s.warehouse, status: s.status } }),
+  [stock, receipts, medicine.id, medicine.name])
+}
 
-export function MedicineManagement({ initialTab, initialScanCode }: { initialTab: 'medicines' | 'categories'; initialScanCode?: string }) {
+export function MedicineManagement({ initialTab, initialScanCode, canViewHistory = false }: { initialTab: 'medicines' | 'categories'; initialScanCode?: string; canViewHistory?: boolean }) {
   const [tab, setTab] = useState<'medicines' | 'categories'>(initialTab)
   const {products:medicines,setProducts:setMedicines}=useDemoCommerce()
-  const [categories, setCategories] = usePersistentState('categories',initialCategories)
+  const [categories, setCategories] = usePersistentState<Category[]>('categories',[])
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('Tất cả danh mục')
   const [stock, setStock] = useState('Tất cả tồn kho')
@@ -52,6 +50,11 @@ export function MedicineManagement({ initialTab, initialScanCode }: { initialTab
       (expiry === 'Tất cả hạn dùng' || m.status === expiry))
     return [...result].sort((a,b) => sort === 'Tên A–Z' ? a.name.localeCompare(b.name) : sort === 'Giá tăng dần' ? a.price-b.price : sort === 'Giá giảm dần' ? b.price-a.price : sort === 'Tồn kho tăng dần' ? a.stock-b.stock : b.stock-a.stock)
   }, [medicines, query, category, stock, expiry, sort])
+  const stats = useMemo(() => {
+    const status = medicines.map(m => deriveStatus(m))
+    return { low: medicines.filter((m, i) => status[i] !== 'Đã hết hạn' && m.stock > 0 && m.stock < m.minimum).length, near: status.filter(s => s === 'Sắp hết hạn').length, expired: status.filter(s => s === 'Đã hết hạn').length }
+  }, [medicines])
+  const countOf = (name: string) => medicines.filter(m => m.category === name).length
   const filteredCategories = categories.filter(c => c.name.toLowerCase().includes(categoryQuery.toLowerCase()))
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const paginated = useMemo(() => filtered.slice((page-1)*pageSize, page*pageSize), [filtered, page])
@@ -94,8 +97,8 @@ export function MedicineManagement({ initialTab, initialScanCode }: { initialTab
   }
   function saveCategory(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const data = new FormData(event.currentTarget); const name = String(data.get('name')); const description = String(data.get('description'))
-    if (editing && selectedCategory) setCategories(categories.map(c => c.id === selectedCategory.id ? {...c,name,description} : c))
-    else setCategories([...categories,{id:`DM${String(categories.length+1).padStart(3,'0')}`,name,count:0,description,status:'Đang sử dụng'}])
+    if (editing && selectedCategory) setCategories(categories.map(c => c.id === selectedCategory.id ? {...c,name,description,updatedAt:new Date().toLocaleDateString('vi-VN')} : c))
+    else setCategories([...categories,{id:`DM${String(categories.length+1).padStart(3,'0')}`,name,description,status:'Đang sử dụng',updatedAt:new Date().toLocaleDateString('vi-VN')}])
     setDialog(null); notify(editing ? 'Cập nhật danh mục thành công' : 'Đã thêm danh mục mới')
   }
   function deleteMedicine() { if (selected) setMedicines(medicines.filter(m => m.id !== selected.id)); setDialog(null); notify('Đã xóa thuốc khỏi danh mục') }
@@ -105,10 +108,10 @@ export function MedicineManagement({ initialTab, initialScanCode }: { initialTab
     <div className="medicine-tabs"><button className={tab === 'medicines' ? 'active' : ''} onClick={() => setTab('medicines')}><Icon name="package" />Danh sách thuốc <span>{medicines.length}</span></button><button className={tab === 'categories' ? 'active' : ''} onClick={() => setTab('categories')}><Icon name="clipboard" />Danh mục thuốc <span>{categories.length}</span></button></div>
     {tab === 'medicines' ? <>
       <div className="medicine-summary">
-        <div className="card"><span className="medicine-stat green"><Icon name="package" /></span><div><small>Tổng sản phẩm</small><strong>1.248</strong><em>8 sản phẩm mới tháng này</em></div></div>
-        <div className="card"><span className="medicine-stat amber"><Icon name="archive" /></span><div><small>Sắp hết hàng</small><strong>12</strong><em>Dưới mức tồn tối thiểu</em></div></div>
-        <div className="card"><span className="medicine-stat orange"><Icon name="calendar" /></span><div><small>Sắp hết hạn</small><strong>8</strong><em>Trong vòng 60 ngày</em></div></div>
-        <div className="card"><span className="medicine-stat red"><Icon name="close" /></span><div><small>Đã hết hạn</small><strong>3</strong><em>Cần xử lý ngay</em></div></div>
+        <div className="card"><span className="medicine-stat green"><Icon name="package" /></span><div><small>Tổng sản phẩm</small><strong>{medicines.length.toLocaleString('vi-VN')}</strong><em>{medicines.filter(m=>m.listed!==false).length} sản phẩm đang bán</em></div></div>
+        <div className="card"><span className="medicine-stat amber"><Icon name="archive" /></span><div><small>Sắp hết hàng</small><strong>{stats.low}</strong><em>Dưới mức tồn tối thiểu</em></div></div>
+        <div className="card"><span className="medicine-stat orange"><Icon name="calendar" /></span><div><small>Sắp hết hạn</small><strong>{stats.near}</strong><em>Trong vòng 90 ngày</em></div></div>
+        <div className="card"><span className="medicine-stat red"><Icon name="close" /></span><div><small>Đã hết hạn</small><strong>{stats.expired}</strong><em>Cần xử lý ngay</em></div></div>
       </div>
       <section className="card medicine-table-card">
         <div className="medicine-toolbar-top"><div className="table-search medicine-search"><Icon name="search" size={17} /><input value={query} onChange={e => {setQuery(e.target.value);setPage(1)}} placeholder="Tìm tên, mã thuốc hoặc barcode..." /></div><Button variant="secondary" icon="download" onClick={() => setDialog('import')}>Nhập dữ liệu</Button><Button variant="secondary" icon="file" onClick={handleExport}>Xuất dữ liệu</Button><Button icon="plus" onClick={() => { setSelected(null); setEditing(false); setDialog('medicine-form') }}>Thêm thuốc</Button></div>
@@ -130,18 +133,18 @@ export function MedicineManagement({ initialTab, initialScanCode }: { initialTab
     </> : <>
       <div className="category-heading"><div><h2>Danh mục thuốc</h2><p>Tổ chức sản phẩm theo nhóm để dễ dàng tìm kiếm và báo cáo.</p></div><Button icon="plus" onClick={() => {setEditing(false);setSelectedCategory(null);setDialog('category-form')}}>Thêm danh mục</Button></div>
       <section className="card categories-card"><div className="category-toolbar"><div className="table-search"><Icon name="search" size={17} /><input value={categoryQuery} onChange={e => setCategoryQuery(e.target.value)} placeholder="Tìm kiếm danh mục..." /></div><span>{filteredCategories.length} danh mục</span></div>
-        <div className="category-grid">{filteredCategories.map((item,index) => <article className="category-item" key={item.id}><div className="category-item-top"><span className={`category-icon cat-${index%5}`}><Icon name="clipboard" /></span><div className="category-menu"><button onClick={() => {setEditing(true);setSelectedCategory(item);setDialog('category-form')}}><Icon name="settings" /></button><button onClick={() => {setSelectedCategory(item);setDialog('delete-category')}}><Icon name="close" /></button></div></div><button className="category-content" onClick={() => {setSelectedCategory(item);setDialog('category-detail')}}><strong>{item.name}</strong><p>{item.description}</p></button><div className="category-meta"><span><b>{item.count}</b> sản phẩm</span><Badge kind={item.status === 'Tạm ẩn' ? 'warning' : 'ok'}>{item.status}</Badge></div></article>)}</div>
+        <div className="category-grid">{filteredCategories.map((item,index) => <article className="category-item" key={item.id}><div className="category-item-top"><span className={`category-icon cat-${index%5}`}><Icon name="clipboard" /></span><div className="category-menu"><button onClick={() => {setEditing(true);setSelectedCategory(item);setDialog('category-form')}}><Icon name="settings" /></button><button onClick={() => {setSelectedCategory(item);setDialog('delete-category')}}><Icon name="close" /></button></div></div><button className="category-content" onClick={() => {setSelectedCategory(item);setDialog('category-detail')}}><strong>{item.name}</strong><p>{item.description}</p></button><div className="category-meta"><span><b>{countOf(item.name)}</b> sản phẩm</span><Badge kind={item.status === 'Tạm ẩn' ? 'warning' : 'ok'}>{item.status}</Badge></div></article>)}</div>
       </section>
     </>}
 
     {dialog === 'medicine-form' && <MedicineForm medicine={selected} editing={editing} categories={categories} onClose={() => setDialog(null)} onSubmit={saveMedicine} />}
-    {dialog === 'detail' && selected && <MedicineDetail medicine={selected} tab={detailTab} setTab={setDetailTab} onClose={() => setDialog(null)} onEdit={() => {setEditing(true);setDialog('medicine-form')}} onBatch={(batch) => {setSelectedBatch(batch);setDialog('batch')}} />}
+    {dialog === 'detail' && selected && <MedicineDetail medicine={selected} tab={detailTab} setTab={setDetailTab} onClose={() => setDialog(null)} onEdit={() => {setEditing(true);setDialog('medicine-form')}} onBatch={(batch) => {setSelectedBatch(batch);setDialog('batch')}} canViewHistory={canViewHistory} />}
     {dialog === 'batch' && selectedBatch && <BatchDialog batch={selectedBatch} onClose={() => {setDialog('detail');setSelectedBatch(null)}} />}
     {dialog === 'delete-medicine' && selected && <ConfirmDialog title="Xóa thuốc khỏi danh mục?" text={`${selected.name} sẽ bị xóa khỏi danh sách. Các dữ liệu giao dịch trước đây vẫn được lưu trong lịch sử.`} confirm="Xóa thuốc" danger onClose={() => setDialog(null)} onConfirm={deleteMedicine} />}
-    {dialog === 'import' && <ImportDialog onClose={() => setDialog(null)} onComplete={() => {setDialog(null);notify('Nhập dữ liệu thuốc thành công')}} />}
+    {dialog === 'import' && <ImportDialog medicines={medicines} onClose={() => setDialog(null)} onImport={(rows, summary) => {const ids=new Set(rows.map(r=>r.id));setMedicines([...rows.filter(r=>!medicines.some(m=>m.id===r.id)),...medicines.map(m=>ids.has(m.id)?rows.find(r=>r.id===m.id)!:m)]);setDialog(null);notify(summary)}} />}
     {dialog === 'category-form' && <CategoryForm category={selectedCategory} editing={editing} onClose={() => setDialog(null)} onSubmit={saveCategory} />}
-    {dialog === 'category-detail' && selectedCategory && <div className="dialog-layer"><section className="dialog category-detail-dialog"><div className="dialog__header"><div><div className="eyebrow">CHI TIẾT DANH MỤC</div><h2>{selectedCategory.name}</h2><p>{selectedCategory.id}</p></div><button className="icon-button" onClick={() => setDialog(null)}><Icon name="close" /></button></div><div className="category-detail-body"><span className="category-detail-icon"><Icon name="clipboard" /></span><p>{selectedCategory.description}</p><div><span><small>SỐ SẢN PHẨM</small><strong>{selectedCategory.count}</strong></span><span><small>TRẠNG THÁI</small><Badge kind={selectedCategory.status === 'Tạm ẩn' ? 'warning' : 'ok'}>{selectedCategory.status}</Badge></span><span><small>CẬP NHẬT GẦN NHẤT</small><strong>22/06/2025</strong></span></div></div><div className="dialog__footer report-footer"><Button variant="secondary" onClick={() => setDialog(null)}>Đóng</Button><Button icon="settings" onClick={() => {setEditing(true);setDialog('category-form')}}>Chỉnh sửa</Button></div></section></div>}
-    {dialog === 'delete-category' && selectedCategory && <ConfirmDialog title="Xóa danh mục?" text={`Danh mục “${selectedCategory.name}” có ${selectedCategory.count} sản phẩm. Bạn cần chuyển các sản phẩm sang danh mục khác trước khi xóa.`} confirm="Xóa danh mục" danger onClose={() => setDialog(null)} onConfirm={deleteCategory} />}
+    {dialog === 'category-detail' && selectedCategory && <div className="dialog-layer"><section className="dialog category-detail-dialog"><div className="dialog__header"><div><div className="eyebrow">CHI TIẾT DANH MỤC</div><h2>{selectedCategory.name}</h2><p>{selectedCategory.id}</p></div><button className="icon-button" onClick={() => setDialog(null)}><Icon name="close" /></button></div><div className="category-detail-body"><span className="category-detail-icon"><Icon name="clipboard" /></span><p>{selectedCategory.description}</p><div><span><small>SỐ SẢN PHẨM</small><strong>{countOf(selectedCategory.name)}</strong></span><span><small>TRẠNG THÁI</small><Badge kind={selectedCategory.status === 'Tạm ẩn' ? 'warning' : 'ok'}>{selectedCategory.status}</Badge></span><span><small>CẬP NHẬT GẦN NHẤT</small><strong>{selectedCategory.updatedAt || '—'}</strong></span></div></div><div className="dialog__footer report-footer"><Button variant="secondary" onClick={() => setDialog(null)}>Đóng</Button><Button icon="settings" onClick={() => {setEditing(true);setDialog('category-form')}}>Chỉnh sửa</Button></div></section></div>}
+    {dialog === 'delete-category' && selectedCategory && <ConfirmDialog title="Xóa danh mục?" text={`Danh mục “${selectedCategory.name}” có ${countOf(selectedCategory.name)} sản phẩm. Bạn cần chuyển các sản phẩm sang danh mục khác trước khi xóa.`} confirm="Xóa danh mục" danger onClose={() => setDialog(null)} onConfirm={deleteCategory} />}
     {toast && <div className="toast"><span><Icon name="check" /></span><div><strong>{toast}</strong><small>Dữ liệu đã được cập nhật trên hệ thống.</small></div><button onClick={() => setToast('')}><Icon name="close" /></button></div>}
   </div>
 }
@@ -196,11 +199,18 @@ function MedicineForm({ medicine, editing, categories, onClose, onSubmit }: { me
   </div></div><div className="medicine-advice-note"><Icon name="help" /><span>Chỉ nhập thông tin quản lý sản phẩm theo hồ sơ đã được phê duyệt. Không sử dụng phần mô tả để đưa ra khuyến nghị liều dùng.</span></div><div className="dialog__footer"><Button variant="secondary" onClick={onClose}>Hủy bỏ</Button><Button type="submit">{editing ? 'Lưu thay đổi' : 'Thêm thuốc'}</Button></div></form></section></div>
 }
 
-function MedicineDetail({ medicine, tab, setTab, onClose, onEdit, onBatch }: { medicine: Medicine; tab: 'info'|'batches'|'history'; setTab: (t:'info'|'batches'|'history')=>void; onClose:()=>void; onEdit:()=>void; onBatch:(b:Batch)=>void }) {
-  return <div className="dialog-layer"><section className="dialog medicine-detail-dialog"><div className="dialog__header medicine-detail-header"><ProductImage className="medicine-detail-image" name={medicine.name} image={medicine.image} strength={medicine.strength} color={medicine.color}/><div><div className="eyebrow">{medicine.id}</div><h2>{medicine.name}</h2><p>{medicine.manufacturer} • {medicine.origin}</p></div><Badge kind={medicine.status === 'Đã hết hạn'?'danger':medicine.status.includes('Sắp')?'warning':'ok'}>{medicine.status}</Badge><button className="icon-button" onClick={onClose}><Icon name="close" /></button></div><div className="detail-tabs"><button className={tab==='info'?'active':''} onClick={()=>setTab('info')}>Thông tin chung</button><button className={tab==='batches'?'active':''} onClick={()=>setTab('batches')}>Lô thuốc <span>3</span></button><button className={tab==='history'?'active':''} onClick={()=>setTab('history')}>Lịch sử thay đổi</button></div>
+function MedicineDetail({ medicine, tab, setTab, onClose, onEdit, onBatch, canViewHistory }: { medicine: Medicine; tab: 'info'|'batches'|'history'; setTab: (t:'info'|'batches'|'history')=>void; onClose:()=>void; onEdit:()=>void; onBatch:(b:Batch)=>void; canViewHistory:boolean }) {
+  const batches = useBatches(medicine)
+  const [history, setHistory] = useState<AuditRow[] | null>(null)
+  const [historyError, setHistoryError] = useState('')
+  useEffect(() => {
+    if (tab !== 'history' || !canViewHistory) return
+    fetchAudit(50, 'products', medicine.id).then(setHistory).catch(reason => setHistoryError(errorMessage(reason)))
+  }, [tab, medicine.id, canViewHistory])
+  return <div className="dialog-layer"><section className="dialog medicine-detail-dialog"><div className="dialog__header medicine-detail-header"><ProductImage className="medicine-detail-image" name={medicine.name} image={medicine.image} strength={medicine.strength} color={medicine.color}/><div><div className="eyebrow">{medicine.id}</div><h2>{medicine.name}</h2><p>{medicine.manufacturer} • {medicine.origin}</p></div><Badge kind={medicine.status === 'Đã hết hạn'?'danger':medicine.status.includes('Sắp')?'warning':'ok'}>{medicine.status}</Badge><button className="icon-button" onClick={onClose}><Icon name="close" /></button></div><div className="detail-tabs"><button className={tab==='info'?'active':''} onClick={()=>setTab('info')}>Thông tin chung</button><button className={tab==='batches'?'active':''} onClick={()=>setTab('batches')}>Lô thuốc <span>{batches.length}</span></button><button className={tab==='history'?'active':''} onClick={()=>setTab('history')}>Lịch sử thay đổi</button></div>
   {tab === 'info' && <div className="medicine-info-body"><div className="medicine-detail-grid">{[['Mã thuốc',medicine.id],['Mã vạch / Barcode',medicine.barcode],['Hoạt chất',medicine.ingredient],['Danh mục',medicine.category],['Đơn vị tính',medicine.unit],['Dạng bào chế',medicine.form],['Hàm lượng',medicine.strength],['Giá nhập',money(medicine.purchase)],['Giá bán',money(medicine.price)],['Tồn kho',`${medicine.stock} ${medicine.unit}`],['Tồn tối thiểu',`${medicine.minimum} ${medicine.unit}`],['Hạn gần nhất',medicine.expiry],['Nhà sản xuất',medicine.manufacturer]].map(x=><div key={x[0]}><small>{x[0]}</small><strong>{x[1]}</strong></div>)}</div><ProductBarcode value={medicine.barcode}/><div className="medicine-description"><small>MÔ TẢ QUẢN LÝ</small><p>{medicine.description}</p></div></div>}
-  {tab === 'batches' && <div className="batch-list"><div className="batch-summary"><span><small>TỔNG TỒN THEO LÔ</small><strong>{sampleBatches.reduce((a,b)=>a+b.quantity,0)} {medicine.unit}</strong></span><Button icon="plus">Thêm lô thuốc</Button></div>{sampleBatches.map(batch=><button key={batch.number} onClick={()=>onBatch(batch)}><span className="batch-icon"><Icon name="box" /></span><div><strong>{batch.number}</strong><small>Nhập từ {batch.supplier}</small></div><span><small>SỐ LƯỢNG</small><strong>{batch.quantity} {medicine.unit}</strong></span><span><small>HẠN SỬ DỤNG</small><strong>{batch.expiry}</strong></span><Badge kind={batch.status==='Chờ bán'?'warning':'ok'}>{batch.status}</Badge><Icon name="chevron" size={14}/></button>)}</div>}
-  {tab === 'history' && <div className="medicine-history">{[['24/06/2025, 14:18','Nguyễn Minh Tuấn','Cập nhật giá bán','60.000 VNĐ → 63.000 VNĐ'],['22/06/2025, 09:42','Trần Thu Hà','Cập nhật tồn kho tối thiểu','15 → 20 hộp'],['18/06/2025, 16:05','Lê Hoàng Nam','Thêm lô thuốc','LO-2501C12 • 62 hộp'],['12/03/2025, 10:30','Nguyễn Minh Tuấn','Tạo sản phẩm','Thông tin sản phẩm được khởi tạo']].map((x,i)=><div key={x[0]}><span className={`history-dot h-${i}`}><Icon name={i===2?'download':i===3?'plus':'settings'} /></span><div><strong>{x[2]}</strong><small>{x[3]}</small><em>{x[1]} • {x[0]}</em></div></div>)}</div>}
+  {tab === 'batches' && <div className="batch-list"><div className="batch-summary"><span><small>TỔNG TỒN THEO LÔ</small><strong>{batches.reduce((a,b)=>a+b.quantity,0)} {medicine.unit}</strong></span><small>Lô mới được tạo khi duyệt phiếu nhập kho</small></div>{batches.length===0&&<div className="empty-state"><strong>Chưa có lô thuốc</strong><span>Tạo phiếu nhập kho để thêm lô cho sản phẩm này.</span></div>}{batches.map(batch=><button key={batch.number} onClick={()=>onBatch(batch)}><span className="batch-icon"><Icon name="box" /></span><div><strong>{batch.number}</strong><small>Nhập từ {batch.supplier}</small></div><span><small>SỐ LƯỢNG</small><strong>{batch.quantity} {medicine.unit}</strong></span><span><small>HẠN SỬ DỤNG</small><strong>{batch.expiry}</strong></span><Badge kind={batch.status==='Chờ bán'?'warning':'ok'}>{batch.status}</Badge><Icon name="chevron" size={14}/></button>)}</div>}
+  {tab === 'history' && <div className="medicine-history">{!canViewHistory ? <div className="empty-state"><strong>Bạn không có quyền xem lịch sử</strong></div> : historyError ? <div className="empty-state"><strong>Không tải được lịch sử</strong><span>{historyError}</span></div> : history === null ? <div className="empty-state"><span className="spinner" /><span>Đang tải lịch sử từ máy chủ...</span></div> : history.length === 0 ? <div className="empty-state"><strong>Chưa có thay đổi nào được ghi nhận</strong></div> : history.map((x,i)=><div key={x.id}><span className={`history-dot h-${i%4}`}><Icon name={x.action==='CREATE'||x.action==='SEED'?'plus':x.action==='DELETE'?'close':'settings'} /></span><div><strong>{x.summary||x.action}</strong><small>{x.action==='UPDATE'?'Cập nhật thông tin':x.action==='CREATE'?'Tạo sản phẩm':x.action==='DELETE'?'Xóa sản phẩm':x.action}</small><em>{x.actor} • {x.at.replace('T',' ')}</em></div></div>)}</div>}
   <div className="dialog__footer medicine-detail-footer"><Button variant="secondary" onClick={onClose}>Đóng</Button><Button icon="settings" onClick={onEdit}>Chỉnh sửa thuốc</Button></div></section></div>
 }
 
@@ -216,7 +226,44 @@ function ConfirmDialog({ title, text, confirm, danger, onClose, onConfirm }: { t
   return <div className="dialog-layer"><section className="confirm-dialog"><span className={`confirm-icon ${danger?'red':'green'}`}><Icon name={danger?'close':'check'}/></span><h2>{title}</h2><p>{text}</p><div><Button variant="secondary" onClick={onClose}>Hủy bỏ</Button><button className="danger-button" onClick={onConfirm}>{confirm}</button></div></section></div>
 }
 
-function ImportDialog({ onClose, onComplete }: { onClose:()=>void;onComplete:()=>void }) {
-  const [file,setFile]=useState(false)
-  return <div className="dialog-layer"><section className="dialog import-dialog"><div className="dialog__header"><div><div className="eyebrow">NHẬP DỮ LIỆU</div><h2>Nhập danh sách thuốc</h2><p>Sử dụng tệp Excel theo mẫu của PHARMASOFT.</p></div><button className="icon-button" onClick={onClose}><Icon name="close"/></button></div><div className="import-body"><button className={`drop-zone ${file?'has-file':''}`} onClick={()=>setFile(true)}><span><Icon name={file?'check':'download'} size={25}/></span><strong>{file?'danh-sach-thuoc-thang-06.xlsx':'Chọn hoặc kéo thả tệp vào đây'}</strong><small>{file?'128 dòng dữ liệu • 42 KB':'Hỗ trợ .xlsx, .xls hoặc .csv • Tối đa 10MB'}</small></button><button className="template-link"><Icon name="file" size={15}/>Tải tệp mẫu nhập dữ liệu</button><div className="import-note"><Icon name="help"/><span>Dữ liệu trùng mã thuốc sẽ được đánh dấu để bạn lựa chọn cập nhật hoặc bỏ qua trước khi nhập.</span></div></div><div className="dialog__footer report-footer"><Button variant="secondary" onClick={onClose}>Hủy bỏ</Button><Button onClick={onComplete}>{file?'Kiểm tra & nhập dữ liệu':'Tiếp tục'}</Button></div></section></div>
+/** Cột Excel được nhận diện khi nhập (tiêu đề dòng 1). Thiếu cột nào thì giữ giá trị cũ. */
+const IMPORT_FIELDS: Record<string, keyof Medicine> = { 'Mã sản phẩm': 'id', 'Tên thuốc': 'name', 'Danh mục': 'category', 'Đơn vị': 'unit', 'Tồn kho': 'stock', 'Giá bán (VNĐ)': 'price', 'Giá nhập (VNĐ)': 'purchase', 'Hạn sử dụng': 'expiry', 'Hoạt chất': 'ingredient', 'Nhà sản xuất': 'manufacturer', 'Mã vạch': 'barcode', 'Tồn tối thiểu': 'minimum' }
+const NUMERIC_FIELDS = new Set(['stock', 'price', 'purchase', 'minimum'])
+function ImportDialog({ medicines, onClose, onImport }: { medicines: Medicine[]; onClose:()=>void; onImport:(rows:Medicine[], summary:string)=>void }) {
+  const [file,setFile]=useState<File|null>(null)
+  const [preview,setPreview]=useState<{rows:Medicine[];created:number;updated:number;skipped:number}|null>(null)
+  const [error,setError]=useState('')
+  const inputRef=useRef<HTMLInputElement>(null)
+  async function choose(event:React.ChangeEvent<HTMLInputElement>){
+    const picked=event.target.files?.[0]; if(!picked)return
+    setError('');setPreview(null)
+    if(picked.size>10*1024*1024){setError('Tệp vượt quá 10MB.');return}
+    setFile(picked)
+    try{
+      const raw=await readExcelRows(picked)
+      const byId=new Map(medicines.map(m=>[m.id.toLowerCase(),m]))
+      let created=0,updated=0,skipped=0
+      const rows:Medicine[]=[]
+      for(const r of raw){
+        const patch:Partial<Record<keyof Medicine,unknown>>={}
+        for(const [label,key] of Object.entries(IMPORT_FIELDS)) if(r[label]!==undefined&&r[label]!=='') patch[key]=NUMERIC_FIELDS.has(key)?Number(String(r[label]).replace(/[^0-9]/g,''))||0:r[label]
+        if(!patch.name&&!patch.id){skipped++;continue}
+        const existing=patch.id?byId.get(String(patch.id).toLowerCase()):undefined
+        if(existing){updated++;rows.push({...existing,...patch} as Medicine)}
+        else{
+          if(!patch.name){skipped++;continue}
+          created++
+          const id=String(patch.id||`MED-${String(medicines.length+created).padStart(4,'0')}`)
+          rows.push({id,name:String(patch.name),barcode:String(patch.barcode||id),ingredient:'',category:'',unit:'Hộp',purchase:0,price:0,stock:0,expiry:'Chưa có lô',status:'Chưa nhập kho',manufacturer:'',origin:'',form:'',strength:'',minimum:10,description:'',color:'green',listed:true,...patch} as Medicine)
+        }
+      }
+      if(!rows.length)setError('Không tìm thấy dòng hợp lệ. Dòng đầu tiên phải là tiêu đề cột theo tệp mẫu (Mã sản phẩm, Tên thuốc, ...).')
+      setPreview({rows,created,updated,skipped})
+    }catch{setError('Không đọc được tệp. Hãy dùng .xlsx, .xls hoặc .csv theo mẫu.')}
+  }
+  function downloadTemplate(){
+    const cols=Object.keys(IMPORT_FIELDS).map(label=>({key:IMPORT_FIELDS[label] as string,label,width:18}))
+    exportToExcel(cols,medicines.slice(0,2).map(m=>({...m} as unknown as Record<string,unknown>)),'mau-nhap-thuoc')
+  }
+  return <div className="dialog-layer"><section className="dialog import-dialog"><div className="dialog__header"><div><div className="eyebrow">NHẬP DỮ LIỆU</div><h2>Nhập danh sách thuốc</h2><p>Dùng tệp Excel theo mẫu của PHARMASOFT. Trùng mã sản phẩm sẽ cập nhật, mã mới sẽ thêm vào danh mục.</p></div><button className="icon-button" onClick={onClose}><Icon name="close"/></button></div><div className="import-body"><input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" onChange={choose} style={{display:'none'}}/><button className={`drop-zone ${file?'has-file':''}`} onClick={()=>inputRef.current?.click()}><span><Icon name={file?'check':'download'} size={25}/></span><strong>{file?file.name:'Chọn tệp để nhập'}</strong><small>{preview?`${preview.created} thuốc mới • ${preview.updated} cập nhật • ${preview.skipped} dòng bỏ qua`:file?'Đang đọc tệp...':'Hỗ trợ .xlsx, .xls hoặc .csv • Tối đa 10MB'}</small></button><button className="template-link" onClick={downloadTemplate}><Icon name="file" size={15}/>Tải tệp mẫu nhập dữ liệu</button>{error&&<div className="auth-alert"><Icon name="help"/><div><strong>Không thể nhập</strong><span>{error}</span></div></div>}<div className="import-note"><Icon name="help"/><span>Các cột nhận diện: {Object.keys(IMPORT_FIELDS).join(', ')}.</span></div></div><div className="dialog__footer report-footer"><Button variant="secondary" onClick={onClose}>Hủy bỏ</Button><Button disabled={!preview||!preview.rows.length} onClick={()=>preview&&onImport(preview.rows,`Đã nhập ${preview.created} thuốc mới, cập nhật ${preview.updated} thuốc`)}>Nhập dữ liệu</Button></div></section></div>
 }
