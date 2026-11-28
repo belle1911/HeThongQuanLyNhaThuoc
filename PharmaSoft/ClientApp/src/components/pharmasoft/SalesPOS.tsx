@@ -1,10 +1,11 @@
-import { currentActor, usePersistentState } from '@/lib/persist'
+import { currentActor, reload, usePersistentState } from '@/lib/persist'
+import { api, errorMessage } from '@/lib/api'
 import { FormEvent, useMemo, useRef, useState } from 'react'
 import { Badge, Button, Icon } from './App'
 import { printElement } from '@/lib/print'
-import { evaluatePromotion, markPromotionUsed, Promotion } from '@/lib/promotions'
+import { evaluatePromotion, Promotion } from '@/lib/promotions'
 import { initialsOf, nowTimeVN, todayVN } from '@/lib/today'
-import { DemoOrder, DemoProduct, deriveStatus, isExpired, useDemoCommerce } from './DemoCommerce'
+import { DemoOrder, DemoProduct, isExpired, useDemoCommerce } from './DemoCommerce'
 import { ProductImage } from './ProductImage'
 
 // POS dùng chung danh sách thuốc và tồn kho với Quản lý thuốc và Cửa hàng online (commerce.products)
@@ -17,7 +18,9 @@ const money = (value: number) => `${Math.round(value).toLocaleString('vi-VN')} V
 
 export function SalesPOS() {
   const commerce = useDemoCommerce()
-  const products = commerce.products
+  // Thuốc đã ngừng kinh doanh không bán tại quầy
+  const products = useMemo(() => commerce.products.filter(p => !p.discontinued), [commerce.products])
+  const [submitting, setSubmitting] = useState(false)
   const [cart, setCart] = useState<CartItem[]>([])
   const [query, setQuery] = useState('')
   const [barcode, setBarcode] = useState('')
@@ -31,7 +34,7 @@ export function SalesPOS() {
   const [promoCode, setPromoCode] = useState('')
   // Chỉ lưu mã đã áp dụng; số tiền giảm được tính lại mỗi khi giỏ hàng thay đổi
   const [appliedCode, setAppliedCode] = useState<string | null>(null)
-  const [promotions, setPromotions] = usePersistentState<Promotion[]>('promotions', [])
+  const [promotions] = usePersistentState<Promotion[]>('promotions', [])
   const [dialog, setDialog] = useState<'customer' | 'confirm' | 'success' | 'failure' | 'cancel' | null>(null)
   const [toast, setToast] = useState('')
   const [invoiceNo, setInvoiceNo] = useState('')
@@ -89,66 +92,27 @@ export function SalesPOS() {
     if (payment === 'Tiền mặt' && paidNumber < total) { setDialog('failure'); return }
     setDialog('confirm')
   }
-  function completePayment() {
-    // Kiểm tra lại ngay trước khi thanh toán: tồn kho có thể đã đổi (đơn online, nhập/xuất kho...)
-    for (const item of cart) {
-      const current = products.find(p => p.id === item.id)
-      if (!current) { notify(`${item.name} không còn trong danh mục thuốc`); setDialog(null); return }
-      if (isExpired(current.expiry)) { notify(`${item.name} đã hết hạn, vui lòng xóa khỏi đơn`); setDialog(null); return }
-      if (item.quantity > current.stock) { notify(`${item.name} chỉ còn ${current.stock} ${current.unit} trong kho`); setDialog(null); return }
-    }
-
-    // Mã đơn/hóa đơn duy nhất: ngày (giờ máy) + 6 số cuối của mốc thời gian, tránh trùng với đơn đã có
-    const now = new Date()
-    const day = `${String(now.getFullYear()).slice(2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
-    let stamp = now.getTime()
-    while (commerce.orders.some(o => o.id === `DH${day}-${String(stamp).slice(-6)}` || o.invoiceId === `HD${day}-${String(stamp).slice(-6)}`)) stamp++
-    const genInvoiceNo = `HD${day}-${String(stamp).slice(-6)}`
-    const orderId = `DH${day}-${String(stamp).slice(-6)}`
-    const nowStr = now.toLocaleString('vi-VN')
-    setSoldAt(`${todayVN(now)} • ${nowTimeVN(now)}`)
-    setReceipt({ beforeDiscount, discount: itemDiscount + promoAmount, total, paid: payment === 'Tiền mặt' ? paidNumber : total, change })
-
-    commerce.setProducts(current => current.map(p => { const item = cart.find(c => c.id === p.id); if (!item) return p; const stock = p.stock - item.quantity; return { ...p, stock, status: deriveStatus({ ...p, stock }) } }))
-    setInvoiceNo(genInvoiceNo)
-
-    const posOrder: DemoOrder = {
-      id: orderId,
-      invoiceId: genInvoiceNo,
-      customerId: customer?.id || 'KL-WALKIN',
-      customerName: customer?.name || 'Khách lẻ',
-      phone: customer?.phone || '—',
-      address: 'Mua trực tiếp tại Nhà thuốc PHARMASOFT',
-      note: `Bán tại quầy POS • ${payment}`,
-      createdAt: nowStr,
-      items: cart.map(item => ({
-        productId: item.id,
-        name: item.name,
-        unit: item.unit,
-        quantity: item.quantity,
-        unitPrice: item.price,
-        discount: item.discount,
-        lineTotal: Math.round(item.price * item.quantity * (1 - item.discount / 100))
-      })),
-      subtotal: beforeDiscount,
-      promotionCode: promotion?.code || '',
-      discount: itemDiscount + promoAmount,
-      shippingFee: 0,
-      surcharge: 0,
-      total: total,
-      paymentMethod: payment === 'Tiền mặt' ? 'Tiền mặt' : payment === 'Chuyển khoản' ? 'Chuyển khoản' : 'Thanh toán QR',
-      paymentStatus: 'Đã thanh toán',
-      orderStatus: 'Hoàn tất',
-      transactionId: `GD${String(stamp).slice(-10)}`,
-      employee: seller,
-      timeline: [
-        { time: nowStr, label: 'Thanh toán thành công tại quầy POS', actor: seller },
-        { time: nowStr, label: 'Đã xuất hóa đơn và trừ tồn kho', actor: 'Hệ thống PHARMASOFT' }
-      ]
-    }
-    commerce.addOrder(posOrder)
-    if (promotion) setPromotions(markPromotionUsed(promotions, promotion.code))
-    setDialog('success')
+  /** Thanh toán xử lý trên server (/api/pos/checkout): kiểm tra tồn, trừ kho theo lô FEFO, tạo hóa đơn, cộng điểm thành viên. */
+  async function completePayment() {
+    if (submitting) return
+    setSubmitting(true)
+    try {
+      const res = await api<{ order: DemoOrder & { paid: number; change: number; pointsEarned: number } }>('/pos/checkout', {
+        body: { items: cart.map(item => ({ productId: item.id, quantity: item.quantity })), customerId: customer?.id || null, paymentMethod: payment, paid: payment === 'Tiền mặt' ? paidNumber : total, promotionCode: promotion?.code || '' },
+      })
+      const order = res.order
+      const soldDate = new Date()
+      setSoldAt(`${todayVN(soldDate)} • ${nowTimeVN(soldDate)}`)
+      setInvoiceNo(order.invoiceId)
+      setReceipt({ beforeDiscount: order.subtotal, discount: order.discount, total: order.total, paid: order.paid, change: order.change })
+      if (order.pointsEarned > 0) notify(`${order.customerName} được cộng ${order.pointsEarned.toLocaleString('vi-VN')} điểm thành viên`)
+      await reload('products', 'orders', 'pos-customers', 'promotions', 'inventory-stock', 'notices')
+      setDialog('success')
+    } catch (reason) {
+      setDialog(null)
+      notify(errorMessage(reason, 'Thanh toán không thành công.'))
+      await reload('products', 'promotions')
+    } finally { setSubmitting(false) }
   }
   function newOrder() { setCart([]); setCustomer(null); setPayment('Tiền mặt'); setPaid(''); setAppliedCode(null); setPromoCode(''); setDialog(null) }
   const paymentIcon = (method: PaymentMethod) => method === 'Tiền mặt' ? 'invoice' : method === 'Chuyển khoản' ? 'activity' : 'grid'
@@ -182,7 +146,7 @@ export function SalesPOS() {
       </aside>
     </section>
 
-    {dialog === 'customer' && <NewCustomerDialog onClose={() => setDialog(null)} onSave={newCustomer => { setCustomers([newCustomer, ...customers]); setCustomer(newCustomer); setDialog(null); notify('Đã thêm và chọn khách hàng mới') }} />}
+    {dialog === 'customer' && <NewCustomerDialog customers={customers} onClose={() => setDialog(null)} onSave={newCustomer => { setCustomers([newCustomer, ...customers]); setCustomer(newCustomer); setDialog(null); notify('Đã thêm và chọn khách hàng mới') }} />}
     {dialog === 'cancel' && <div className="dialog-layer"><section className="confirm-dialog"><span className="confirm-icon red"><Icon name="close" /></span><h2>Hủy đơn hàng hiện tại?</h2><p>Toàn bộ {cart.length} sản phẩm và thông tin thanh toán trong đơn sẽ bị xóa.</p><div><Button variant="secondary" onClick={() => setDialog(null)}>Tiếp tục bán</Button><button className="danger-button" onClick={newOrder}>Hủy đơn hàng</button></div></section></div>}
     {dialog === 'failure' && <div className="dialog-layer"><section className="payment-result failure"><span><Icon name="close" size={28} /></span><h2>Thanh toán chưa thành công</h2><p>{payment === 'Tiền mặt' ? 'Số tiền khách đưa chưa đủ để hoàn tất đơn hàng.' : 'Giao dịch bị từ chối hoặc quá thời gian xác nhận.'}</p><div className="failure-detail"><span>Số tiền cần thanh toán</span><strong>{money(total)}</strong>{payment === 'Tiền mặt' && <><span>Còn thiếu</span><strong>{money(total - paidNumber)}</strong></>}</div><Button onClick={() => setDialog(null)}>Kiểm tra lại thanh toán</Button></section></div>}
     {dialog === 'confirm' && <PaymentConfirm method={payment} total={total} paid={paidNumber} change={change} itemCount={cart.reduce((a, b) => a + b.quantity, 0)} onClose={() => setDialog(null)} onConfirm={completePayment} onFail={() => setDialog('failure')} />}
@@ -191,8 +155,8 @@ export function SalesPOS() {
   </div>
 }
 
-function NewCustomerDialog({ onClose, onSave }: { onClose: () => void; onSave: (c: Customer) => void }) {
-  const [error, setError] = useState(''); function submit(e: FormEvent<HTMLFormElement>) { e.preventDefault(); const d = new FormData(e.currentTarget); const name = String(d.get('name') || ''); const phone = String(d.get('phone') || ''); if (!name) return setError('Vui lòng nhập họ và tên.'); if (!/^(0|\+84)[0-9\s]{8,12}$/.test(phone)) return setError('Số điện thoại không đúng định dạng.'); onSave({ id: `KH-00${8650 + Math.floor(Math.random() * 30)}`, name, phone, level: 'Thành viên', points: 0 }) }
+function NewCustomerDialog({ customers, onClose, onSave }: { customers: Customer[]; onClose: () => void; onSave: (c: Customer) => void }) {
+  const [error, setError] = useState(''); function submit(e: FormEvent<HTMLFormElement>) { e.preventDefault(); const d = new FormData(e.currentTarget); const name = String(d.get('name') || ''); const phone = String(d.get('phone') || ''); if (!name) return setError('Vui lòng nhập họ và tên.'); if (!/^(0|\+84)[0-9\s]{8,12}$/.test(phone)) return setError('Số điện thoại không đúng định dạng.'); const digits = phone.replace(/\D/g, ''); const existing = customers.find(c => c.phone.replace(/\D/g, '') === digits); if (existing) return setError(`Số điện thoại đã thuộc khách hàng ${existing.name} (${existing.id}).`); const next = Math.max(8642, ...customers.map(c => Number(c.id.replace(/\D/g, '')) || 0)) + 1; onSave({ id: `KH-${String(next).padStart(6, '0')}`, name, phone, level: 'Thành viên', points: 0 }) }
   return <div className="dialog-layer"><section className="dialog new-customer-dialog"><div className="dialog__header"><div><div className="eyebrow">KHÁCH HÀNG MỚI</div><h2>Thêm nhanh khách hàng</h2><p>Khách hàng sẽ được chọn cho đơn hiện tại sau khi lưu.</p></div><button className="icon-button" onClick={onClose}><Icon name="close" /></button></div><form onSubmit={submit}><div className="form-grid"><label className="field field--wide"><span>Họ và tên *</span><input name="name" placeholder="Nguyễn Văn An" autoFocus /></label><label className="field field--wide"><span>Số điện thoại *</span><input name="phone" placeholder="0901 234 567" />{error && <small className="field__error">{error}</small>}</label><label className="field"><span>Giới tính</span><select><option>Không xác định</option><option>Nữ</option><option>Nam</option></select></label><label className="field"><span>Ngày sinh</span><input placeholder="DD/MM/YYYY" /></label></div><div className="dialog__footer"><Button variant="secondary" onClick={onClose}>Hủy bỏ</Button><Button type="submit">Thêm khách hàng</Button></div></form></section></div>
 }
 

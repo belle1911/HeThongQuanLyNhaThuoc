@@ -12,7 +12,9 @@ import { api, errorMessage } from '@/lib/api'
  * - Giỏ hàng lưu riêng trên trình duyệt theo từng tài khoản.
  */
 export type DemoProduct={
-  id:string;name:string;barcode:string;image?:string;ingredient:string;category:string;unit:string;purchase:number;price:number;stock:number;expiry:string;status:string;manufacturer:string;origin:string;form:string;strength:string;minimum:number;description:string;color:string;listed?:boolean;featured?:boolean;newArrival?:boolean;discount?:number;prescription?:boolean
+  id:string;name:string;barcode:string;image?:string;ingredient:string;category:string;unit:string;purchase:number;price:number;stock:number;expiry:string;status:string;manufacturer:string;origin:string;form:string;strength:string;minimum:number;description:string;color:string;listed?:boolean;featured?:boolean;newArrival?:boolean;discount?:number;prescription?:boolean;
+  /** Ngừng kinh doanh (xóa mềm vì đã phát sinh giao dịch) */
+  discontinued?:boolean
 }
 export type CartLine={productId:string;quantity:number}
 export type DemoOrder={
@@ -45,7 +47,7 @@ export function deriveStatus(product:Pick<DemoProduct,'stock'|'expiry'|'minimum'
 }
 /** Đơn đã hoàn tất (đã giao/đã bán tại quầy) hoặc đã hủy thì không được hủy nữa, chỉ được trả hàng. */
 export function canCancelOrder(order:DemoOrder):boolean{
-  return !['Hoàn tất','Đã hủy'].includes(order.orderStatus)&&!order.paymentStatus.toLowerCase().includes('hoàn tiền')
+  return !['Hoàn tất','Đã hủy','Đang giao hàng'].includes(order.orderStatus)&&!order.paymentStatus.toLowerCase().includes('hoàn tiền')
 }
 
 type Result={ok:boolean;message:string}

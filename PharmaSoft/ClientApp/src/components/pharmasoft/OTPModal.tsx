@@ -5,7 +5,8 @@
  */
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import { Button, Icon } from './App'
-import { createOTPSession, formatPhone, isValidViPhone, maskPhone, otpSecondsLeft, OTPSession, verifyOTP } from '@/lib/otp'
+import { formatPhone, isValidViPhone, maskPhone } from '@/lib/otp'
+import { api, errorMessage } from '@/lib/api'
 
 interface OTPModalProps {
   title?: string
@@ -25,75 +26,61 @@ export function OTPModal({
   const [step, setStep] = useState<'phone' | 'otp' | 'done'>('phone')
   const [phone, setPhone] = useState(defaultPhone)
   const [phoneError, setPhoneError] = useState('')
-  const [session, setSession] = useState<OTPSession | null>(null)
+  // Phiên OTP do máy chủ tạo (/api/auth/phone/send-otp); mã không còn sinh ở trình duyệt
+  const [challengeId, setChallengeId] = useState('')
+  const [expiresAt, setExpiresAt] = useState(0)
   const [otpInput, setOtpInput] = useState('')
   const [otpError, setOtpError] = useState('')
   const [countdown, setCountdown] = useState(0)
   const [sending, setSending] = useState(false)
   const intervalRef = useRef<number | null>(null)
-  // Dev: hiển thị code (production: xóa)
+  // Chế độ demo (máy chủ chưa có SMS/SMTP): máy chủ trả mã để hiển thị
   const [devCode, setDevCode] = useState('')
+  const session = challengeId ? { expiresAt } : null
 
-  function startCountdown(sess: OTPSession) {
-    setCountdown(otpSecondsLeft(sess))
+  function startCountdown(seconds: number) {
+    if (intervalRef.current) clearInterval(intervalRef.current)
+    const until = Date.now() + seconds * 1000
+    setExpiresAt(until)
+    setCountdown(seconds)
     intervalRef.current = window.setInterval(() => {
-      const left = otpSecondsLeft(sess)
+      const left = Math.max(0, Math.ceil((until - Date.now()) / 1000))
       setCountdown(left)
-      if (left <= 0 && intervalRef.current) {
-        clearInterval(intervalRef.current)
-        intervalRef.current = null
-      }
+      if (left <= 0 && intervalRef.current) { clearInterval(intervalRef.current); intervalRef.current = null }
     }, 1000)
   }
 
   useEffect(() => () => { if (intervalRef.current) clearInterval(intervalRef.current) }, [])
 
-  function handleSendOTP(e: FormEvent) {
+  async function requestOtp() {
+    const res = await api<{ challengeId: string; expiresIn: number; devOtp?: string | null }>('/auth/phone/send-otp', { body: { phone: phone.replace(/\s/g, '') } })
+    setChallengeId(res.challengeId); setDevCode(res.devOtp || ''); setOtpInput(''); setOtpError('')
+    startCountdown(res.expiresIn)
+  }
+
+  async function handleSendOTP(e: FormEvent) {
     e.preventDefault()
     setPhoneError('')
-    if (!isValidViPhone(phone)) {
-      setPhoneError('Số điện thoại không hợp lệ. Vui lòng nhập đúng định dạng Việt Nam (10 chữ số, bắt đầu 0).')
-      return
-    }
+    if (!isValidViPhone(phone)) { setPhoneError('Số điện thoại không hợp lệ. Vui lòng nhập đúng định dạng Việt Nam (10 chữ số, bắt đầu 0).'); return }
     setSending(true)
-    // Giả lập gọi API gửi SMS
-    window.setTimeout(() => {
-      const sess = createOTPSession(phone)
-      setSession(sess)
-      setDevCode(sess.code)   // hiện mã để test (xóa production)
-      startCountdown(sess)
-      setStep('otp')
-      setSending(false)
-    }, 1200)
+    try { await requestOtp(); setStep('otp') } catch (reason) { setPhoneError(errorMessage(reason)) } finally { setSending(false) }
   }
 
-  function handleVerifyOTP(e: FormEvent) {
+  async function handleVerifyOTP(e: FormEvent) {
     e.preventDefault()
-    if (!session) return
+    if (!challengeId) return
     setOtpError('')
-    const result = verifyOTP(session, otpInput)
-    if (result === 'ok') {
+    try {
+      const res = await api<{ user: unknown }>('/auth/phone/verify', { body: { challengeId, code: otpInput.trim() } })
+      window.dispatchEvent(new CustomEvent('pharmasoft:user-updated', { detail: res.user }))
       setStep('done')
       window.setTimeout(() => onVerified(phone), 1000)
-    } else if (result === 'expired') {
-      setOtpError('Mã OTP đã hết hiệu lực. Vui lòng gửi lại mã mới.')
-    } else if (result === 'too-many') {
-      setOtpError('Bạn đã nhập sai quá nhiều lần. Vui lòng gửi lại mã mới.')
-    } else {
-      setSession({ ...session, attempts: session.attempts + 1 })
-      setOtpError(`Mã OTP không đúng. Còn ${5 - (session.attempts + 1)} lần thử.`)
-    }
+    } catch (reason) { setOtpError(errorMessage(reason)) }
   }
 
-  function handleResend() {
+  async function handleResend() {
     if (countdown > 0) return
-    if (intervalRef.current) clearInterval(intervalRef.current)
-    const sess = createOTPSession(phone)
-    setSession(sess)
-    setDevCode(sess.code)
-    setOtpInput('')
-    setOtpError('')
-    startCountdown(sess)
+    try { await requestOtp() } catch (reason) { setOtpError(errorMessage(reason)) }
   }
 
   return (
@@ -126,7 +113,7 @@ export function OTPModal({
               </label>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 10, color: '#7d8b83', background: '#f7fbf8', borderRadius: 8, padding: '8px 12px' }}>
                 <Icon name="shield" size={14} />
-                <span>Mã OTP chỉ có hiệu lực trong <strong>2 phút</strong>. Không chia sẻ mã với bất kỳ ai.</span>
+                <span>Mã OTP chỉ có hiệu lực trong <strong>5 phút</strong>. Không chia sẻ mã với bất kỳ ai.</span>
               </div>
             </div>
             <div className="dialog__footer">

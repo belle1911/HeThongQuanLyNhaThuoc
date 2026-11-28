@@ -136,7 +136,8 @@ export async function refreshChanged(): Promise<void> {
 /** Tải lại ngay một số collection (vd: sau khi đặt hàng qua API riêng). */
 export async function reload(...names: string[]): Promise<void> {
   const gen = generation
-  await Promise.all(names.map(async name => {
+  // Chỉ tải lại collection đã được phép xem (đã có trong lần tải đầu), tránh lỗi 403
+  await Promise.all(names.filter(name => name in versions).map(async name => {
     try {
       const fresh = await api<{ data: unknown; etag?: string }>(`/data/${name}`, { raw: true })
       if (gen !== generation) return

@@ -21,6 +21,9 @@ public class UserAccount
     public string Status { get; set; } = "active";
     public string PasswordHash { get; set; } = "";
     public string? LastLoginAt { get; set; }
+    public bool PhoneVerified { get; set; }
+    /// <summary>Ảnh đại diện dạng data URL (đã nén ở giao diện, tối đa ~300KB).</summary>
+    public string? Avatar { get; set; }
 
     /// <summary>Chỉ có trong file seed/dữ liệu cũ; bị xóa ngay sau khi băm.</summary>
     [JsonPropertyName("password")]
@@ -87,6 +90,7 @@ public class AuthService
         public string Email { get; init; } = "";
         public string Name { get; init; } = "";
         public string? UserId { get; init; }
+        public string? Phone { get; init; }
         public UserAccount? Pending { get; init; }
         public string CodeHash { get; set; } = "";
         public DateTime ExpiresAtUtc { get; set; }
@@ -183,6 +187,8 @@ public class AuthService
         createdAt = u.CreatedAt,
         status = u.Status,
         lastLoginAt = u.LastLoginAt,
+        phoneVerified = u.PhoneVerified,
+        avatar = u.Avatar,
         menus = Roles.Menus[u.Role],
         home = Roles.Home[u.Role],
     };
@@ -323,15 +329,20 @@ public class AuthService
 
     // ───────────────────────── Hồ sơ cá nhân ─────────────────────────
 
-    public async Task<AuthResult> UpdateProfileAsync(UserAccount me, string? name, string? phone, string? email)
+    public async Task<AuthResult> UpdateProfileAsync(UserAccount me, string? name, string? phone, string? email, string? avatar = null, bool removeAvatar = false)
     {
-        name = name?.Trim() ?? ""; phone = phone?.Trim() ?? ""; email = (email ?? me.Email).Trim().ToLowerInvariant();
+        name = name?.Trim() ?? me.Name; phone = phone?.Trim() ?? me.Phone; email = (email ?? me.Email).Trim().ToLowerInvariant();
+        if (avatar != null && (!avatar.StartsWith("data:image/") || avatar.Length > 400_000))
+            return AuthResult.Fail("Ảnh đại diện phải là ảnh JPG/PNG/WebP, dung lượng tối đa khoảng 300KB.");
         await _lock.WaitAsync();
         try
         {
             var error = ValidateProfile(name, email, phone, null, me.Id);
             if (error != null) return AuthResult.Fail(error);
+            if (Digits(me.Phone) != Digits(phone)) me.PhoneVerified = false;
             me.Name = name; me.Phone = phone; me.Email = email; me.Initials = InitialsOf(name);
+            if (avatar != null) me.Avatar = avatar;
+            if (removeAvatar) me.Avatar = null;
             await SaveUsersAsync();
             return AuthResult.Success(new { user = ToPublic(me) });
         }
@@ -412,6 +423,32 @@ public class AuthService
             challenge = c;
             return AuthResult.Success();
         }
+    }
+
+    /// <summary>Xác minh số điện thoại (bước 1): tạo OTP. Chưa có nhà cung cấp SMS nên mã gửi qua email hoặc hiện ở chế độ demo.</summary>
+    public async Task<AuthResult> BeginPhoneVerifyAsync(UserAccount me, string? phone)
+    {
+        phone = (phone ?? me.Phone).Trim();
+        if (!PhoneRule.IsMatch(phone.Replace(" ", ""))) return AuthResult.Fail("Số điện thoại không đúng định dạng Việt Nam.");
+        if (_users.Any(u => u.Id != me.Id && Digits(u.Phone) == Digits(phone))) return AuthResult.Fail("Số điện thoại này đã được tài khoản khác sử dụng.");
+        var challenge = new OtpChallenge { Purpose = "phone", Email = me.Email, Name = me.Name, UserId = me.Id, Phone = phone };
+        return AuthResult.Success(await IssueOtpAsync(PasswordHasher.NewToken(18), challenge));
+    }
+
+    /// <summary>Xác minh số điện thoại (bước 2): đúng mã thì lưu số điện thoại và đánh dấu đã xác minh.</summary>
+    public async Task<AuthResult> CompletePhoneVerifyAsync(UserAccount me, string? challengeId, string? code)
+    {
+        var check = CheckOtp(challengeId, code, "phone", out var c);
+        if (!check.Ok) return check;
+        if (c!.UserId != me.Id) return AuthResult.Fail("Phiên xác minh không thuộc tài khoản này.", 403);
+        await _lock.WaitAsync();
+        try
+        {
+            me.Phone = c.Phone!; me.PhoneVerified = true;
+            await SaveUsersAsync();
+            return AuthResult.Success(new { message = $"Đã xác minh số điện thoại {c.Phone}.", user = ToPublic(me) });
+        }
+        finally { _lock.Release(); }
     }
 
     public async Task<AuthResult> ResendOtpAsync(string? challengeId)

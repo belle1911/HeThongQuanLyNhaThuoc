@@ -129,10 +129,17 @@ meApi.MapGet("/me", (HttpContext ctx) => Results.Ok(new { user = AuthService.ToP
     .WithSummary("Thông tin tài khoản đang đăng nhập");
 meApi.MapPost("/logout", async (HttpContext ctx) => { await auth.LogoutAsync(BearerToken(ctx.Request)); return Results.Ok(new { ok = true }); })
     .WithSummary("Đăng xuất (hủy token hiện tại)");
-meApi.MapPost("/logout-others", async (HttpContext ctx) => (await auth.LogoutOthersAsync(Me(ctx), BearerToken(ctx.Request))).ToHttp())
+// Thân hàm có return tường minh: lambda chỉ nhận HttpContext dạng biểu thức sẽ bị hiểu là RequestDelegate (mất kết quả, không lên Swagger)
+meApi.MapPost("/logout-others", async (HttpContext ctx) => { var result = await auth.LogoutOthersAsync(Me(ctx), BearerToken(ctx.Request)); return result.ToHttp(); })
     .WithSummary("Đăng xuất khỏi các thiết bị khác (giữ phiên hiện tại)");
-meApi.MapPut("/profile", async (HttpContext ctx, ProfileRequest r) => (await auth.UpdateProfileAsync(Me(ctx), r.Name, r.Phone, r.Email)).ToHttp())
-    .WithSummary("Cập nhật hồ sơ cá nhân");
+meApi.MapPut("/profile", async (HttpContext ctx, ProfileRequest r) => (await auth.UpdateProfileAsync(Me(ctx), r.Name, r.Phone, r.Email, r.Avatar, r.RemoveAvatar)).ToHttp())
+    .WithSummary("Cập nhật hồ sơ cá nhân")
+    .WithDescription("Các trường để trống giữ nguyên. `avatar`: ảnh đại diện dạng data URL (tối đa ~300KB); `removeAvatar: true` để xóa ảnh. Đổi số điện thoại sẽ mất trạng thái đã xác minh.");
+meApi.MapPost("/phone/send-otp", async (HttpContext ctx, PhoneOtpRequest r) => (await auth.BeginPhoneVerifyAsync(Me(ctx), r.Phone)).ToHttp())
+    .WithSummary("Xác minh số điện thoại (bước 1: gửi OTP)")
+    .WithDescription("Chưa tích hợp nhà cung cấp SMS: mã được gửi qua email nếu có SMTP, nếu không thì trả về trong `devOtp` (chế độ demo). Hết hạn 5 phút, sai tối đa 5 lần.");
+meApi.MapPost("/phone/verify", async (HttpContext ctx, OtpVerifyRequest r) => (await auth.CompletePhoneVerifyAsync(Me(ctx), r.ChallengeId, r.Code)).ToHttp())
+    .WithSummary("Xác minh số điện thoại (bước 2: nhập OTP)");
 meApi.MapPost("/change-password", async (HttpContext ctx, ChangePasswordRequest r) => (await auth.ChangePasswordAsync(Me(ctx), r.CurrentPassword, r.NewPassword, BearerToken(ctx.Request))).ToHttp())
     .WithSummary("Đổi mật khẩu (các thiết bị khác bị đăng xuất)");
 meApi.MapGet("/permissions", () => Results.Ok(Permissions.Matrix()))
@@ -159,10 +166,89 @@ shopApi.MapPost("/orders", async (HttpContext ctx, PlaceOrderRequest r) =>
 {
     var me = Me(ctx);
     return me.Role == Roles.Customer ? (await shop.PlaceOrderAsync(me, r)).ToHttp() : Forbidden("Chỉ tài khoản khách hàng đặt hàng online. Nhân viên dùng màn hình Bán hàng.");
-}).WithSummary("Đặt hàng").WithDescription("Server kiểm tra tồn kho, hạn dùng, thuốc kê đơn và mã khuyến mãi rồi mới trừ kho.");
+}).WithSummary("Khách đặt hàng online").WithDescription("Server kiểm tra tồn kho, hạn dùng, thuốc kê đơn và mã khuyến mãi, rồi trừ tồn sản phẩm và trừ theo lô hết hạn sớm nhất trước (FEFO). Đơn có thuốc kê đơn chuyển sang trạng thái chờ dược sĩ duyệt. Tự tạo thông báo đơn mới cho nhân viên.");
 shopApi.MapPost("/orders/{id}/cancel", async (HttpContext ctx, string id, CancelOrderRequest r) =>
     (await shop.CancelOrderAsync(Me(ctx), id, r.Reason)).ToHttp())
-    .WithSummary("Hủy đơn hàng và hoàn lại tồn kho");
+    .WithSummary("Khách hủy đơn hàng của mình")
+    .WithDescription("Hoàn lại tồn sản phẩm và đúng các lô đã trừ (FEFO). Không hủy được đơn đang giao hoặc đã hoàn tất.");
+
+
+// ───────────────────────── Bán hàng tại quầy & xử lý đơn (nhân viên) ─────────────────────────
+var salesRoles = new[] { Roles.Admin, Roles.Manager, Roles.Pharmacist, Roles.Cashier };
+var posApi = api.MapGroup("/pos").WithTags("Bán hàng tại quầy").AddEndpointFilterFactory(RequireUser);
+posApi.MapPost("/checkout", async (HttpContext ctx, PosCheckoutRequest r) =>
+{
+    var me = Me(ctx);
+    if (!salesRoles.Contains(me.Role)) return Forbidden("Chỉ dược sĩ, thu ngân, quản lý được bán hàng tại quầy.");
+    return (await shop.PosCheckoutAsync(me, r)).ToHttp();
+})
+    .WithSummary("Thanh toán đơn bán tại quầy")
+    .WithDescription("Trong một lần xử lý: kiểm tra tồn kho và hạn dùng, áp mã khuyến mãi, kiểm tra tiền khách đưa (tiền mặt), " +
+                     "trừ tồn sản phẩm và trừ theo lô hết hạn sớm nhất trước (FEFO), tạo đơn/hóa đơn, cộng điểm thành viên (1 điểm / 10.000 VNĐ). " +
+                     "`paymentMethod`: Tiền mặt | Chuyển khoản | Thanh toán QR. `customerId`: mã khách trong danh sách thành viên POS (để trống = khách lẻ).");
+
+var ordersApi = api.MapGroup("/orders").WithTags("Đơn hàng").AddEndpointFilterFactory(RequireUser);
+ordersApi.MapPost("/{id}/status", async (HttpContext ctx, string id, OrderStatusRequest r) =>
+{
+    var me = Me(ctx);
+    if (me.Role == Roles.Customer) return Forbidden("Khách hàng không được cập nhật trạng thái đơn.");
+    return (await shop.UpdateOrderStatusAsync(me, id, r)).ToHttp();
+})
+    .WithSummary("Xử lý đơn online (duyệt đơn thuốc / giao hàng / hoàn tất / xác nhận thanh toán)")
+    .WithDescription("`action`: `approve-prescription` (dược sĩ duyệt đơn có thuốc kê đơn) → `ship` (đang giao) → `complete` (hoàn tất, đơn COD tự chuyển Đã thanh toán); " +
+                     "`confirm-payment` xác nhận đã nhận chuyển khoản. Mỗi bước ghi vào lịch sử đơn và gửi thông báo cho khách hàng.");
+ordersApi.MapPost("/{id}/cancel", async (HttpContext ctx, string id, CancelOrderRequest r) => (await shop.CancelOrderAsync(Me(ctx), id, r.Reason)).ToHttp())
+    .WithSummary("Hủy đơn hàng (nhân viên hoặc chính khách hàng đặt đơn)")
+    .WithDescription("Hoàn lại tồn sản phẩm và đúng các lô đã trừ. Không hủy được đơn đang giao hoặc đã hoàn tất.");
+
+// ───────────────────────── Thông báo ─────────────────────────
+api.MapPost("/notices/read", async (HttpContext ctx, NoticeReadRequest r) => (await shop.MarkNoticesReadAsync(Me(ctx), r.Ids)).ToHttp())
+    .AddEndpointFilterFactory(RequireUser)
+    .WithTags("Thông báo")
+    .WithSummary("Đánh dấu thông báo đã đọc")
+    .WithDescription("`ids`: danh sách mã thông báo; để trống = đánh dấu tất cả. Khách hàng chỉ đánh dấu được thông báo của mình.");
+
+// ───────────────────────── Tìm kiếm toàn hệ thống ─────────────────────────
+api.MapGet("/search", async (HttpContext ctx, string? q) =>
+{
+    var me = Me(ctx);
+    var term = (q ?? "").Trim().ToLowerInvariant();
+    if (term.Length < 2) return Results.Ok(new { products = Array.Empty<object>(), orders = Array.Empty<object>(), customers = Array.Empty<object>() });
+    var digits = new string(term.Where(char.IsDigit).ToArray());
+    async Task<IEnumerable<System.Text.Json.Nodes.JsonNode>> Load(string name)
+    {
+        if (!Permissions.CanRead(me.Role, name) || await store.GetAsync(name) is not { } json) return Array.Empty<System.Text.Json.Nodes.JsonNode>();
+        return System.Text.Json.Nodes.JsonNode.Parse(CollectionView.Filter(name, json, me)) is System.Text.Json.Nodes.JsonArray a ? a.Where(x => x != null)!.Cast<System.Text.Json.Nodes.JsonNode>() : Array.Empty<System.Text.Json.Nodes.JsonNode>();
+    }
+    bool Hit(System.Text.Json.Nodes.JsonNode n, params string[] keys) => keys.Any(k => n[k]?.ToString() is { } v && (v.ToLowerInvariant().Contains(term) || (digits.Length >= 3 && new string(v.Where(char.IsDigit).ToArray()).Contains(digits))));
+    var products = (await Load("products")).Where(p => Hit(p, "id", "name", "barcode", "ingredient")).Take(6)
+        .Select(p => new { id = p["id"]?.ToString(), name = p["name"]?.ToString(), detail = $"{p["category"]} • tồn {p["stock"]} {p["unit"]}" });
+    var orders = (await Load("orders")).Where(o => Hit(o, "id", "invoiceId", "customerName", "phone")).Take(6)
+        .Select(o => new { id = o["id"]?.ToString(), invoiceId = o["invoiceId"]?.ToString(), name = o["customerName"]?.ToString(), detail = $"{o["createdAt"]} • {o["orderStatus"]}" });
+    var customers = (await Load("partners-customer")).Concat(await Load("pos-customers")).Where(c => Hit(c, "id", "name", "phone"))
+        .GroupBy(c => new string((c["phone"]?.ToString() ?? "").Where(char.IsDigit).ToArray())).Select(g => g.First()).Take(6)
+        .Select(c => new { id = c["id"]?.ToString(), name = c["name"]?.ToString(), detail = $"{c["phone"]} • {c["level"] ?? c["status"]}" });
+    return Results.Ok(new { products, orders, customers });
+})
+    .AddEndpointFilterFactory(RequireUser)
+    .WithTags("Tìm kiếm")
+    .WithSummary("Tìm kiếm thuốc, đơn hàng/hóa đơn, khách hàng")
+    .WithDescription("Tìm theo mã, tên, mã vạch, hoạt chất, số điện thoại (tối thiểu 2 ký tự). Chỉ trả về dữ liệu vai trò hiện tại được xem; mỗi nhóm tối đa 6 kết quả.");
+
+// ───────────────────────── Email ─────────────────────────
+api.MapPost("/mail/invoice", async (HttpContext ctx, MailRequest r, OtpSender mailer) =>
+{
+    if (string.IsNullOrWhiteSpace(r.To) || !Regex.IsMatch(r.To.Trim(), @"^[^\s@]+@[^\s@]+\.[^\s@]+$")) return Results.BadRequest(new { error = "Email người nhận không hợp lệ." });
+    if (string.IsNullOrWhiteSpace(r.Html) || r.Html.Length > 500_000) return Results.BadRequest(new { error = "Nội dung hóa đơn không hợp lệ." });
+    if (!mailer.SmtpConfigured) return Results.Json(new { error = "Máy chủ chưa cấu hình SMTP để gửi email. Hãy điền mục Smtp trong appsettings.json." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    var ok = await mailer.SendMailAsync(r.To.Trim(), string.IsNullOrWhiteSpace(r.Subject) ? "PHARMASOFT - Hóa đơn" : r.Subject.Trim(), r.Html, html: true);
+    return ok ? Results.Ok(new { message = $"Đã gửi hóa đơn tới {r.To.Trim()}." }) : Results.Json(new { error = "Gửi email thất bại. Vui lòng kiểm tra cấu hình SMTP." }, statusCode: StatusCodes.Status502BadGateway);
+})
+    .AddEndpointFilterFactory(RequireUser)
+    .RequireRateLimiting("auth")
+    .WithTags("Email")
+    .WithSummary("Gửi hóa đơn qua email")
+    .WithDescription("Gửi nội dung hóa đơn (HTML) tới email khách hàng qua SMTP. Trả 503 nếu máy chủ chưa cấu hình SMTP.");
 
 // ───────────────────────── Dữ liệu ─────────────────────────
 var dataApi = api.MapGroup("/data").WithTags("Dữ liệu").AddEndpointFilterFactory(RequireUser);
@@ -262,7 +348,10 @@ record OtpVerifyRequest(string? ChallengeId, string? Code);
 record ChallengeRequest(string? ChallengeId);
 record ForgotRequest(string? Identifier);
 record ResetRequest(string? ResetToken, string? Password);
-record ProfileRequest(string? Name, string? Phone, string? Email);
+record ProfileRequest(string? Name, string? Phone, string? Email, string? Avatar, bool RemoveAvatar);
+record PhoneOtpRequest(string? Phone);
+record NoticeReadRequest(List<double>? Ids);
+record MailRequest(string? To, string? Subject, string? Html);
 record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
 record CreateUserRequest(string? Username, string? Name, string? Email, string? Phone, string? Role, string? Password);
 record UpdateUserRequest(string? Name, string? Email, string? Phone, string? Role);

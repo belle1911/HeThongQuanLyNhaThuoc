@@ -35,6 +35,21 @@ Dữ liệu mẫu nằm ở `PharmaSoft.Web/Seed/*.json`, được nạp tự đ
 - Quản trị viên / Quản lý quản lý tài khoản ở menu **Quản lý tài khoản** (`/api/users`). Quản lý không sửa được tài khoản Quản trị viên / Quản lý.
 - Thử API tại http://localhost:5080/api-docs: gọi `POST /api/auth/login`, bấm **Authorize** và dán token.
 
+## Nghiệp vụ xử lý trên server
+| API | Chức năng |
+|---|---|
+| `POST /api/pos/checkout` | Bán tại quầy: kiểm tra tồn, hạn dùng, tiền khách đưa; trừ kho theo lô hết hạn sớm nhất trước (FEFO); tạo hóa đơn; cộng điểm thành viên (1 điểm / 10.000 VNĐ) |
+| `POST /api/shop/orders` | Khách đặt hàng online (cũng trừ kho FEFO, đơn có thuốc kê đơn chờ dược sĩ duyệt) |
+| `POST /api/orders/{id}/status` | Xử lý đơn online: duyệt đơn thuốc → giao hàng → hoàn tất, xác nhận thanh toán |
+| `POST /api/orders/{id}/cancel` | Hủy đơn, hoàn lại đúng các lô đã trừ |
+| `GET /api/search?q=` | Tìm thuốc / đơn hàng / khách hàng (ô tìm kiếm trên cùng, phím tắt Ctrl + K) |
+| `POST /api/notices/read` | Đánh dấu thông báo đã đọc (khách hàng chỉ thấy thông báo của mình) |
+| `POST /api/mail/invoice` | Gửi hóa đơn qua email (cần cấu hình SMTP) |
+| `POST /api/auth/phone/send-otp`, `/verify` | Xác minh số điện thoại bằng OTP |
+
+Thông báo được tạo tự động khi có đơn online mới, khi thuốc xuống dưới mức tồn tối thiểu và khi đơn của khách đổi trạng thái.
+Thuốc đã có giao dịch không bị xóa hẳn mà chuyển sang **Ngừng kinh doanh** (có thể kinh doanh lại).
+
 ## Chạy với Oracle 23ai + Docker + DBeaver (1 lệnh)
 Mở Docker Desktop (đợi Running), mở thư mục PharmaSoft trong VS Code, vào Terminal và gõ:
 ```powershell
@@ -46,7 +61,7 @@ Dữ liệu web lưu vào `APP_DATA` (JSON) và `APP_AUDIT`, đồng thời tự
 Nếu có lỗi: gửi file `Database/schema-log.txt` hoặc nội dung terminal.
 
 ## Cấu trúc
-- `PharmaSoft.Web/` : ASP.NET Core. `wwwroot/` là giao diện đã build. API: `/api/auth`, `/api/users`, `/api/shop`, `/api/data`, `/api/audit`, `/api/health`.
+- `PharmaSoft.Web/` : ASP.NET Core. `wwwroot/` là giao diện đã build. API: `/api/auth`, `/api/users`, `/api/shop`, `/api/pos`, `/api/orders`, `/api/search`, `/api/notices`, `/api/mail`, `/api/data`, `/api/audit`, `/api/health` (tài liệu tại `/api-docs`).
   `Auth/` xác thực + phân quyền, `Shop/` đặt hàng, `Storage/` lưu trữ + nạp dữ liệu mẫu, `Seed/` dữ liệu mẫu.
 - `ClientApp/`      : mã nguồn giao diện (React) từ Figma. Sửa xong chạy `npm install` rồi `npm run build` (kết quả ghi vào `wwwroot`).
 - `Database/`       : schema Oracle 23ai đầy đủ (28 bảng, Duality View) để phát triển tiếp.
