@@ -43,7 +43,7 @@ export function Dashboard({ onNavigate }: { onNavigate: (route: string) => void 
   const [updatedAt, setUpdatedAt] = useState(new Date())
 
   useEffect(() => { fetchAudit(20).then(setAudit).catch(() => setAudit([])) }, [orders, receipts, issues])
-  useEffect(() => setUpdatedAt(new Date()), [orders, invoices, products, receipts, issues])
+  useEffect(() => { setUpdatedAt(new Date()) }, [orders, invoices, products, receipts, issues])
 
   const sales = useMemo(() => buildSales(orders, invoices, products), [orders, invoices, products])
   const range = useMemo(() => rangeOf(period, custom), [period, custom])

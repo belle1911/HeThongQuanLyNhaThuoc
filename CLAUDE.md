@@ -38,6 +38,9 @@
 ## Quy tắc làm việc
 
 - **Tự động commit và push** sau mỗi lần hoàn thành một phần việc, **không cần xin quyền hay hỏi lại**. Viết commit message rõ ràng, ngắn gọn.
+- **Test hết lỗi rồi mới commit và push** (chạy test, build, kiểm tra trên trình duyệt).
+- **Mặc định dùng plugin superpowers** mỗi lần làm việc: lỗi → `superpowers:systematic-debugging`; tính năng mới → `superpowers:brainstorming` + `superpowers:writing-plans`; trước khi báo xong → `superpowers:verification-before-completion`.
+- API mới phải có mô tả trên Swagger `/api-docs`.
 - **Ưu tiên dùng các skill có sẵn** (brainstorming, writing-plans, docx, pdf, xlsx, pptx, artifact-design, ...).
 - Với việc **thiết kế giao diện**, chủ động tìm thêm skill/plugin liên quan đến UI/UX, design system, Figma để dùng.
 - Sửa giao diện trong `ClientApp/` xong thì chạy `npm run build` để cập nhật `wwwroot`.

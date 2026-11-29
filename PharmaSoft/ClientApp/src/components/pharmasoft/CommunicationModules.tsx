@@ -33,7 +33,8 @@ export function MedicineChatbot({onNavigate}:{onNavigate?:(view:string)=>void}){
     ]}
   ])
   const bottom=useRef<HTMLDivElement>(null)
-  useEffect(()=>{bottom.current?.scrollIntoView({behavior:'smooth'})},[messages,loading])
+  // Cuộn riêng khung tin nhắn xuống tin mới nhất (không kéo cả trang)
+  useEffect(()=>{const box=bottom.current?.closest('.chat-messages');box?.scrollTo({top:box.scrollHeight,behavior:'smooth'})},[messages,loading])
 
   function reply(question:string):{text:string;products?:Medicine[];error?:boolean;doctorReferral?:boolean}{
     const raw=question.trim(),lower=raw.toLowerCase()
@@ -260,7 +261,7 @@ export function DoctorChat({defaultPortal='customer',demoDoctorAuthenticated=fal
   const [unreadForDoctor,setUnreadForDoctor]=useState(2)
   const [unreadForCustomer,setUnreadForCustomer]=useState(0)
   const bottom=useRef<HTMLDivElement>(null)
-  useEffect(()=>bottom.current?.scrollIntoView({behavior:'smooth'}),[messages,portal])
+  useEffect(()=>{const box=bottom.current?.closest('.live-messages');box?.scrollTo({top:box.scrollHeight,behavior:'smooth'})},[messages,portal])
   function sendCustomer(e:FormEvent){e.preventDefault();if(!input.trim()||ended)return;setMessages([...messages,{id:Date.now(),sender:'customer',text:input.trim(),time:now()}]);setInput('');setUnreadForDoctor(unreadForDoctor+1)}
   function sendDoctor(e:FormEvent){e.preventDefault();if(!doctorInput.trim()||ended)return;setMessages([...messages,{id:Date.now(),sender:'doctor',text:doctorInput.trim(),time:now()}]);setDoctorInput('');setUnreadForCustomer(unreadForCustomer+1)}
   function switchPortal(next:'customer'|'doctor'){setPortal(next);if(next==='doctor')setUnreadForDoctor(0);else setUnreadForCustomer(0)}
