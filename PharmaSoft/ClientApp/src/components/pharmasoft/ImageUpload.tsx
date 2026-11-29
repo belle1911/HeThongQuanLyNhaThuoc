@@ -119,7 +119,7 @@ export function ImageUpload({
             justifyContent: 'center', gap: 4, color: '#7d8b83',
           }}>
             <Icon name="plus" size={22} />
-            <span style={{ fontSize: 9, fontWeight: 600 }}>Tải ảnh</span>
+            <span style={{ fontSize: 12, fontWeight: 600 }}>Tải ảnh</span>
           </div>
         )}
       </div>
@@ -134,15 +134,15 @@ export function ImageUpload({
       />
 
       <div style={{ textAlign: 'center' }}>
-        <span style={{ fontSize: 9, color: '#7d8b83', display: 'block' }}>
+        <span style={{ fontSize: 12, color: '#7d8b83', display: 'block' }}>
           JPG, PNG, WebP — tối đa {maxSizeMB}MB
         </span>
-        {error && <span style={{ fontSize: 9, color: '#e34b4b', display: 'block', marginTop: 2 }}>{error}</span>}
+        {error && <span style={{ fontSize: 12, color: '#e34b4b', display: 'block', marginTop: 2 }}>{error}</span>}
         {value && (
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onChange('') }}
-            style={{ border: 0, background: 'transparent', color: '#e34b4b', fontSize: 9, fontWeight: 600, cursor: 'pointer', marginTop: 2 }}
+            style={{ border: 0, background: 'transparent', color: '#e34b4b', fontSize: 12, fontWeight: 600, cursor: 'pointer', marginTop: 2 }}
           >
             Xóa ảnh
           </button>

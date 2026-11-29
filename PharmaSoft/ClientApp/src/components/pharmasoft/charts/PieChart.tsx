@@ -113,14 +113,14 @@ export function PieChart({
             alignItems: 'center', justifyContent: 'center', pointerEvents: 'none',
           }}>
             {centerValue && <strong style={{ fontSize: 14, color: '#18241e' }}>{centerValue}</strong>}
-            {centerLabel && <small style={{ fontSize: 9, color: '#7d8b83' }}>{centerLabel}</small>}
+            {centerLabel && <small style={{ fontSize: 12, color: '#7d8b83' }}>{centerLabel}</small>}
           </div>
         )}
       </div>
 
       {showLegend && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-          {title && <strong style={{ fontSize: 11, marginBottom: 2 }}>{title}</strong>}
+          {title && <strong style={{ fontSize: 14, marginBottom: 2 }}>{title}</strong>}
           {paths.map(({ color, seg, pct }) => (
             <button
               key={seg.label}
@@ -135,8 +135,8 @@ export function PieChart({
               }}
             >
               <span style={{ width: 10, height: 10, borderRadius: 2, background: color, flexShrink: 0 }} />
-              <span style={{ fontSize: 10, color: '#536159', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{seg.label}</span>
-              <strong style={{ fontSize: 10, color: '#18241e', flexShrink: 0 }}>{(pct * 100).toFixed(1)}%</strong>
+              <span style={{ fontSize: 13, color: '#536159', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{seg.label}</span>
+              <strong style={{ fontSize: 13, color: '#18241e', flexShrink: 0 }}>{(pct * 100).toFixed(1)}%</strong>
             </button>
           ))}
         </div>

@@ -10,6 +10,7 @@ public record PlaceOrderRequest(List<OrderLineRequest>? Items, string? Name, str
 public record CancelOrderRequest(string? Reason);
 public record PosCheckoutRequest(List<OrderLineRequest>? Items, string? CustomerId, string? PaymentMethod, double Paid, string? PromotionCode);
 public record OrderStatusRequest(string? Action, string? Note);
+public record PromotionCheckRequest(string? Code, List<OrderLineRequest>? Items, string? CustomerId);
 
 /// <summary>
 /// Nghiệp vụ bán hàng xử lý trên server trong cùng một khóa ghi (tương đương transaction):
@@ -118,37 +119,52 @@ public class ShopService
                 "archive", "amber", Str(product, "id"), "Tồn kho vừa giảm do bán hàng. Vui lòng kiểm tra và lập phiếu nhập bổ sung.");
     }
 
-    // ───────────────────────── Khuyến mãi ─────────────────────────
+    // ───────────────────────── Khuyến mãi (quy tắc trong PromotionEngine) ─────────────────────────
 
-    private static string PromotionStatus(JsonNode p)
+    private static List<PromotionLine> LinesOf(IEnumerable<(OrderLineRequest Line, JsonNode Product)> resolved) =>
+        resolved.Select(r => new PromotionLine(Str(r.Product, "id"), Str(r.Product, "category"), Num(r.Product, "price"), r.Line.Quantity, Num(r.Product, "discount"))).ToList();
+
+    /// <summary>Kiểm tra mã khi tạo đơn. Trả về lỗi (nếu có), danh sách khuyến mãi để cập nhật lượt dùng, mã và số tiền giảm.</summary>
+    private async Task<(AuthResult? Error, JsonArray? Promotions, string Code, double Amount)> ApplyPromotionAsync(string? rawCode, List<(OrderLineRequest Line, JsonNode Product)> resolved, PromotionCustomer? customer, JsonArray orders)
     {
-        var status = Str(p, "status");
-        if (status == "Tạm dừng") return "Tạm dừng";
-        var end = VnTime.ParseVnDate(Str(p, "end"));
-        var start = VnTime.ParseVnDate(Str(p, "start"));
-        if ((end != null && end < VnTime.Today) || Num(p, "used") >= Num(p, "limit")) return "Đã kết thúc";
-        if (start != null && start > VnTime.Today) return "Chưa bắt đầu";
-        return status == "Đã kết thúc" ? "Đã kết thúc" : "Đang hoạt động";
+        if (string.IsNullOrWhiteSpace(rawCode)) return (null, null, "", 0);
+        var promotions = await LoadArrayAsync("promotions");
+        var r = PromotionEngine.Evaluate(promotions, rawCode, LinesOf(resolved), customer, orders);
+        return r.Ok ? (null, promotions, r.Code, r.Amount) : (AuthResult.Fail($"Mã {r.Code}: {r.Message}"), null, "", 0);
     }
 
-    /// <summary>Tính tiền giảm của mã khuyến mãi (giống evaluatePromotion ở giao diện).</summary>
-    private static (bool Ok, string Code, double Amount, string Message) EvaluatePromotion(JsonArray promotions, string rawCode, List<(double Price, int Quantity, string Category)> lines)
+    private static PromotionCustomer? PosCustomer(JsonNode? c) => c == null ? null : new PromotionCustomer(Str(c, "id"), Str(c, "phone"));
+
+    /// <summary>Kiểm tra trước mã khuyến mãi cho giỏ hàng (không trừ lượt). Khách hàng dùng chính tài khoản; nhân viên truyền mã khách POS.</summary>
+    public async Task<AuthResult> CheckPromotionAsync(UserAccount user, PromotionCheckRequest req)
     {
-        var code = rawCode.Trim().ToUpperInvariant();
-        var p = promotions.FirstOrDefault(x => Str(x, "code").ToUpperInvariant() == code);
-        if (p == null) return (false, code, 0, "Mã khuyến mãi không tồn tại");
-        var status = PromotionStatus(p);
-        if (status == "Tạm dừng") return (false, code, 0, "Chương trình khuyến mãi đang tạm dừng");
-        if (status == "Chưa bắt đầu") return (false, code, 0, $"Mã chỉ áp dụng từ ngày {Str(p, "start")}");
-        if (status == "Đã kết thúc") return (false, code, 0, Num(p, "used") >= Num(p, "limit") ? "Mã đã hết lượt sử dụng" : $"Mã đã hết hạn từ ngày {Str(p, "end")}");
-        var subtotal = lines.Sum(l => l.Price * l.Quantity);
-        if (subtotal < Num(p, "minimum")) return (false, code, 0, $"Đơn hàng cần tối thiểu {Num(p, "minimum"):N0} VNĐ");
-        var applies = Str(p, "applies");
-        var baseAmount = applies.StartsWith("Danh mục ") ? lines.Where(l => l.Category == applies["Danh mục ".Length..]).Sum(l => l.Price * l.Quantity) : subtotal;
-        if (baseAmount <= 0) return (false, code, 0, $"Mã chỉ áp dụng cho {applies.ToLowerInvariant()}");
-        var raw = Str(p, "type") == "Theo phần trăm" ? baseAmount * Num(p, "value") / 100 : Num(p, "value");
-        var capped = Num(p, "maximum") > 0 ? Math.Min(raw, Num(p, "maximum")) : raw;
-        return (true, Str(p, "code"), Math.Round(Math.Min(capped, baseAmount)), "");
+        var items = Normalize(req.Items);
+        var products = await LoadArrayAsync("products");
+        var resolved = new List<(OrderLineRequest Line, JsonNode Product)>();
+        foreach (var line in items)
+            if (products.FirstOrDefault(p => Str(p, "id") == line.ProductId) is { } p) resolved.Add((line, p));
+        PromotionCustomer? customer;
+        if (user.Role == Auth.Roles.Customer) customer = new PromotionCustomer(user.Id, user.Phone);
+        else customer = string.IsNullOrWhiteSpace(req.CustomerId) ? null : PosCustomer((await LoadArrayAsync("pos-customers")).FirstOrDefault(c => Str(c, "id") == req.CustomerId));
+        var r = PromotionEngine.Evaluate(await LoadArrayAsync("promotions"), req.Code ?? "", LinesOf(resolved), customer, await LoadArrayAsync("orders"));
+        return AuthResult.Success(new { ok = r.Ok, code = r.Code, amount = r.Amount, eligibleAmount = r.Base, label = r.Label, message = r.Ok ? $"Áp dụng mã {r.Code}: giảm {r.Amount:N0} VNĐ".Replace(',', '.') : r.Message });
+    }
+
+    /// <summary>Các mã đang hoạt động (thông tin công khai cho khách hàng).</summary>
+    public async Task<object> AvailablePromotionsAsync()
+    {
+        var products = await LoadArrayAsync("products");
+        return (await LoadArrayAsync("promotions")).Where(p => p != null && PromotionEngine.StatusOf(p) == "Đang hoạt động").Select(p => PromotionEngine.PublicView(p!, products)).ToList();
+    }
+
+    /// <summary>Hủy đơn thì trả lại 1 lượt dùng cho mã đã áp dụng.</summary>
+    private async Task RestorePromotionUseAsync(JsonNode order, string actor)
+    {
+        if (Str(order, "promotionCode") is not { Length: > 0 } code) return;
+        var promotions = await LoadArrayAsync("promotions");
+        if (promotions.FirstOrDefault(x => Str(x, "code").Equals(code, StringComparison.OrdinalIgnoreCase)) is not { } promo) return;
+        promo["used"] = Math.Max(0, Num(promo, "used") - 1);
+        await SaveAsync("promotions", promotions, actor);
     }
 
     // ───────────────────────── Kiểm tra giỏ hàng ─────────────────────────
@@ -226,18 +242,12 @@ public class ShopService
             if (needsPrescription && !req.PrescriptionConfirmed)
                 return AuthResult.Fail("Đơn có thuốc kê đơn. Vui lòng xác nhận cung cấp đơn thuốc để dược sĩ kiểm tra.");
 
-            JsonArray? promotions = null; string code = ""; double codeDiscount = 0;
-            if (!string.IsNullOrWhiteSpace(req.PromotionCode))
-            {
-                promotions = await LoadArrayAsync("promotions");
-                var promo = EvaluatePromotion(promotions, req.PromotionCode, resolved.Select(r => (Num(r.Product, "price"), r.Line.Quantity, Str(r.Product, "category"))).ToList());
-                if (!promo.Ok) return AuthResult.Fail($"Mã {promo.Code}: {promo.Message}");
-                code = promo.Code; codeDiscount = promo.Amount;
-            }
+            var orders = await LoadArrayAsync("orders");
+            var (promoError, promotions, code, codeDiscount) = await ApplyPromotionAsync(req.PromotionCode, resolved, new PromotionCustomer(user.Id, user.Phone), orders);
+            if (promoError != null) return promoError;
 
             var stock = await LoadArrayAsync("inventory-stock");
             var notices = await LoadArrayAsync("notices");
-            var orders = await LoadArrayAsync("orders");
             var (orderItems, subtotal, productDiscount) = TakeStock(resolved, stock, notices);
             var totalDiscount = Math.Round(productDiscount + codeDiscount);
             var shipping = subtotal - totalDiscount >= 500000 ? 0 : 30000;
@@ -320,7 +330,8 @@ public class ShopService
             await SaveAsync("inventory-stock", stock, user.Name);
             await SaveAsync("orders", orders, user.Name);
             await SaveAsync("notices", notices, user.Name);
-            return AuthResult.Success(new { message = "Đã hủy đơn và hoàn lại tồn kho." });
+            await RestorePromotionUseAsync(order, user.Name);
+            return AuthResult.Success(new { message = Str(order, "promotionCode").Length > 0 ? "Đã hủy đơn, hoàn lại tồn kho và lượt dùng mã khuyến mãi." : "Đã hủy đơn và hoàn lại tồn kho." });
         }
         finally { _writeLock.Lock.Release(); }
     }
@@ -343,25 +354,19 @@ public class ShopService
             var (error, resolved) = Resolve(products, items, requireListed: false);
             if (error != null) return AuthResult.Fail(error, 409);
 
-            JsonArray? promotions = null; string code = ""; double codeDiscount = 0;
-            if (!string.IsNullOrWhiteSpace(req.PromotionCode))
-            {
-                promotions = await LoadArrayAsync("promotions");
-                var promo = EvaluatePromotion(promotions, req.PromotionCode, resolved.Select(r => (Num(r.Product, "price"), r.Line.Quantity, Str(r.Product, "category"))).ToList());
-                if (!promo.Ok) return AuthResult.Fail($"Mã {promo.Code}: {promo.Message}");
-                code = promo.Code; codeDiscount = promo.Amount;
-            }
+            var customers = await LoadArrayAsync("pos-customers");
+            var customer = string.IsNullOrWhiteSpace(req.CustomerId) ? null : customers.FirstOrDefault(c => Str(c, "id") == req.CustomerId);
+            var orders = await LoadArrayAsync("orders");
+            var (promoError, promotions, code, codeDiscount) = await ApplyPromotionAsync(req.PromotionCode, resolved, PosCustomer(customer), orders);
+            if (promoError != null) return promoError;
             // Tính tổng trước khi trừ kho để kiểm tra tiền khách đưa
             var preSubtotal = resolved.Sum(r => Num(r.Product, "price") * r.Line.Quantity);
             var preDiscount = resolved.Sum(r => Num(r.Product, "price") * r.Line.Quantity * Num(r.Product, "discount") / 100) + codeDiscount;
             var total = Math.Max(0, Math.Round(preSubtotal - preDiscount));
             if (payment == "Tiền mặt" && req.Paid < total) return AuthResult.Fail($"Tiền khách đưa chưa đủ. Cần {total:N0} VNĐ.");
 
-            var customers = await LoadArrayAsync("pos-customers");
-            var customer = string.IsNullOrWhiteSpace(req.CustomerId) ? null : customers.FirstOrDefault(c => Str(c, "id") == req.CustomerId);
             var stock = await LoadArrayAsync("inventory-stock");
             var notices = await LoadArrayAsync("notices");
-            var orders = await LoadArrayAsync("orders");
             var (orderItems, subtotal, _) = TakeStock(resolved, stock, notices);
 
             var created = VnTime.Stamp(VnTime.Now);

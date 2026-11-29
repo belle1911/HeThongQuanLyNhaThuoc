@@ -51,11 +51,11 @@ export function BarChart({
     <div className="bar-chart-wrap" style={{ width: '100%' }}>
       {legend && hasSecond && (
         <div style={{ display: 'flex', gap: 16, justifyContent: 'flex-end', marginBottom: 8 }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, color: '#536159' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, color: '#536159' }}>
             <i style={{ width: 10, height: 10, borderRadius: 2, background: '#16834a', display: 'inline-block' }} />
             {legend[0]}
           </span>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, color: '#536159' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, color: '#536159' }}>
             <i style={{ width: 10, height: 10, borderRadius: 2, background: '#3b82f6', display: 'inline-block' }} />
             {legend[1]}
           </span>
@@ -97,7 +97,7 @@ export function BarChart({
             >
               {/* Value label */}
               <span style={{
-                fontSize: 9, color: isHov ? '#16834a' : '#7d8b83',
+                fontSize: 12, color: isHov ? '#16834a' : '#7d8b83',
                 fontWeight: isHov ? 700 : 400,
                 transition: 'color 0.15s',
                 textAlign: 'center',
@@ -139,7 +139,7 @@ export function BarChart({
 
               {/* X label */}
               <span style={{
-                fontSize: 9, color: '#91a097', textAlign: 'center',
+                fontSize: 12, color: '#91a097', textAlign: 'center',
                 lineHeight: 1.2, marginTop: 2,
                 overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                 width: '100%',

@@ -111,7 +111,7 @@ export function OTPModal({
                 />
                 {phoneError && <small className="field__error">{phoneError}</small>}
               </label>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 10, color: '#7d8b83', background: '#f7fbf8', borderRadius: 8, padding: '8px 12px' }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, color: '#7d8b83', background: '#f7fbf8', borderRadius: 8, padding: '8px 12px' }}>
                 <Icon name="shield" size={14} />
                 <span>Mã OTP chỉ có hiệu lực trong <strong>5 phút</strong>. Không chia sẻ mã với bất kỳ ai.</span>
               </div>
@@ -126,13 +126,13 @@ export function OTPModal({
         {step === 'otp' && session && (
           <form onSubmit={handleVerifyOTP}>
             <div style={{ textAlign: 'center', marginBottom: 20 }}>
-              <div style={{ fontSize: 10, color: '#7d8b83', marginBottom: 4 }}>Mã OTP đã được gửi đến</div>
+              <div style={{ fontSize: 13, color: '#7d8b83', marginBottom: 4 }}>Mã OTP đã được gửi đến</div>
               <strong style={{ fontSize: 15 }}>{formatPhone(phone)} ({maskPhone(phone)})</strong>
             </div>
 
             {/* DEV ONLY: hiện mã để test */}
             {devCode && (
-              <div style={{ background: '#fffbea', border: '1px dashed #f59e0b', borderRadius: 8, padding: '8px 12px', marginBottom: 12, fontSize: 11, textAlign: 'center' }}>
+              <div style={{ background: '#fffbea', border: '1px dashed #f59e0b', borderRadius: 8, padding: '8px 12px', marginBottom: 12, fontSize: 14, textAlign: 'center' }}>
                 <span style={{ color: '#92400e' }}>🔧 Demo — Mã OTP: </span>
                 <strong style={{ fontSize: 20, letterSpacing: 4, color: '#d97706' }}>{devCode}</strong>
               </div>
@@ -154,7 +154,7 @@ export function OTPModal({
                 {otpError && <small className="field__error">{otpError}</small>}
               </label>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
                 <span style={{ color: countdown > 0 ? '#e59b28' : '#7d8b83' }}>
                   {countdown > 0 ? `Hết hiệu lực sau: ${countdown}s` : 'Mã đã hết hiệu lực'}
                 </span>
@@ -163,7 +163,7 @@ export function OTPModal({
                   onClick={handleResend}
                   style={{
                     border: 0, background: 'transparent', color: countdown > 0 ? '#b0b8b4' : '#16834a',
-                    fontWeight: 600, fontSize: 10, cursor: countdown > 0 ? 'not-allowed' : 'pointer',
+                    fontWeight: 600, fontSize: 13, cursor: countdown > 0 ? 'not-allowed' : 'pointer',
                   }}
                   disabled={countdown > 0}
                 >
@@ -185,7 +185,7 @@ export function OTPModal({
               <Icon name="check" size={26} />
             </div>
             <h3 style={{ margin: '0 0 6px', fontSize: 15 }}>Xác thực thành công!</h3>
-            <p style={{ color: '#7d8b83', fontSize: 11 }}>Số điện thoại {formatPhone(phone)} đã được xác thực.</p>
+            <p style={{ color: '#7d8b83', fontSize: 14 }}>Số điện thoại {formatPhone(phone)} đã được xác thực.</p>
           </div>
         )}
       </section>
