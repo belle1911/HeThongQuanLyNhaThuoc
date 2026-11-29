@@ -18,6 +18,15 @@ $cfg = @{}
 Get-Content $envFile | ForEach-Object { if ($_ -match '^\s*([^#=]+)=(.*)$') { $cfg[$matches[1].Trim()] = $matches[2].Trim() } }
 $sysPw = $cfg['ORACLE_PASSWORD']; $appPw = $cfg['APP_USER_PASSWORD']
 if (-not $sysPw -or -not $appPw) { Fail "File Database\.env thieu ORACLE_PASSWORD hoac APP_USER_PASSWORD." }
+$port = $cfg['ORACLE_PORT']; if (-not $port) { $port = '1521' }
+
+# Cong da bi chuong trinh/container khac chiem (vd: mot Oracle khac dang chay) thi bao cach doi cong
+$owner = @(docker ps --filter "publish=$port" --format '{{.Names}}' 2>$null)
+$listening = Get-NetTCPConnection -LocalPort ([int]$port) -State Listen -ErrorAction SilentlyContinue
+if ($listening -and ($owner -notcontains 'pharmasoft-oracle')) {
+  $who = if ($owner) { "container '" + ($owner -join ', ') + "'" } else { 'mot chuong trinh khac' }
+  Fail "Cong $port dang bi $who dung. Mo Database\.env, them dong ORACLE_PORT=1522 (hoac cong trong khac) roi chay lai."
+}
 
 Write-Host "[1/5] Bat Oracle 23ai trong Docker (lan dau tai image ~ 1-2 GB, hay doi)..." -ForegroundColor Cyan
 docker compose --env-file $envFile -f $compose up -d
@@ -48,9 +57,9 @@ else { Write-Host "   Schema chay khong loi." -ForegroundColor Green }
 
 Write-Host "[5/5] Chay web (lan dau tai goi Oracle.ManagedDataAccess can Internet)..." -ForegroundColor Cyan
 $env:Storage__Provider = 'Oracle'
-$env:ConnectionStrings__Oracle = "User Id=pharmasoft;Password=$appPw;Data Source=localhost:1521/FREEPDB1"
+$env:ConnectionStrings__Oracle = "User Id=pharmasoft;Password=$appPw;Data Source=localhost:$port/FREEPDB1"
 Write-Host ""
 Write-Host "Mo http://localhost:5080  (admin / Admin@123)" -ForegroundColor Green
-Write-Host "DBeaver: Host localhost, Port 1521, Service name FREEPDB1, User pharmasoft, Password trong Database\.env" -ForegroundColor Green
+Write-Host "DBeaver: Host localhost, Port $port, Service name FREEPDB1, User pharmasoft, Password trong Database\.env" -ForegroundColor Green
 Set-Location (Join-Path $root 'PharmaSoft.Web')
 dotnet run -p:UseOracle=true

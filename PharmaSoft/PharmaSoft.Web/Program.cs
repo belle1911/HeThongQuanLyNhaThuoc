@@ -18,7 +18,8 @@ var seedDir = Directory.Exists(Path.Combine(builder.Environment.ContentRootPath,
 var provider = builder.Configuration["Storage:Provider"] ?? "File";
 IDataStore store = provider.Equals("Oracle", StringComparison.OrdinalIgnoreCase)
     ? new OracleDataStore(builder.Configuration.GetConnectionString("Oracle")
-        ?? throw new InvalidOperationException("Thiếu ConnectionStrings:Oracle trong appsettings."))
+        ?? throw new InvalidOperationException("Thiếu ConnectionStrings:Oracle trong appsettings."),
+        dataDir, LoggerFactory.Create(lb => lb.AddSimpleConsole(o => o.SingleLine = true)).CreateLogger<OracleDataStore>())
     : new JsonFileStore(dataDir);
 builder.Services.AddSingleton(store);
 builder.Services.AddSingleton<DataWriteLock>();
