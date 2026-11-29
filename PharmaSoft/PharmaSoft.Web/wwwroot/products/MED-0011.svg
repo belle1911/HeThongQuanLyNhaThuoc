@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400" font-family="'Be Vietnam Pro', 'Segoe UI', Arial, sans-serif" role="img" aria-label="Oresol 245">
+  <title>Oresol 245 — ảnh minh họa</title>
+  <rect width="400" height="400" rx="28" fill="#e6eef8"/>
+  <circle cx="335" cy="70" r="90" fill="#fff" opacity=".45"/>
+  <ellipse cx="205" cy="338" rx="135" ry="14" fill="#18241e" opacity=".08"/>
+  
+  <path d="M96 82 h208 v236 h-208z" fill="#fff" stroke="#2f6fb5" stroke-width="2"/>
+  <path d="M96 82 h208 v22 h-208z M96 296 h208 v22 h-208z" fill="#2f6fb5"/>
+  <path d="M96 104 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6 l8 -6 l8 6" fill="none" stroke="#22558d" stroke-width="1.4" opacity=".5"/>
+  <text x="112" y="136" font-size="14" font-weight="700" fill="#2f6fb5" letter-spacing="1.2">PHARMASOFT</text>
+  <text x="112" y="176" font-size="22" font-weight="700" fill="#18241e">Oresol 245</text><text x="112" y="208" font-size="15" font-weight="600" fill="#22558d">4,1g</text><text x="112" y="230" font-size="13" fill="#5f6d66">Bột pha dung dịch</text>
+</svg>

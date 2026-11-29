@@ -20,7 +20,8 @@
     "color": "green",
     "listed": true,
     "featured": true,
-    "discount": 5
+    "discount": 5,
+    "image": "/products/MED-0001.svg"
   },
   {
     "id": "MED-0002",
@@ -42,7 +43,8 @@
     "description": "Thuốc kê đơn. Chỉ bán sau khi dược sĩ kiểm tra đơn thuốc hợp lệ.",
     "color": "blue",
     "listed": true,
-    "prescription": true
+    "prescription": true,
+    "image": "/products/MED-0002.svg"
   },
   {
     "id": "MED-0003",
@@ -66,7 +68,8 @@
     "listed": true,
     "featured": true,
     "newArrival": true,
-    "discount": 10
+    "discount": 10,
+    "image": "/products/MED-0003.svg"
   },
   {
     "id": "MED-0004",
@@ -87,7 +90,8 @@
     "minimum": 20,
     "description": "Thông tin sản phẩm cần đối chiếu tờ hướng dẫn sử dụng đi kèm.",
     "color": "purple",
-    "listed": true
+    "listed": true,
+    "image": "/products/MED-0004.svg"
   },
   {
     "id": "MED-0005",
@@ -110,7 +114,8 @@
     "color": "cyan",
     "listed": true,
     "prescription": true,
-    "newArrival": true
+    "newArrival": true,
+    "image": "/products/MED-0005.svg"
   },
   {
     "id": "MED-0006",
@@ -132,7 +137,8 @@
     "description": "Đọc kỹ hướng dẫn sử dụng và tham khảo dược sĩ khi cần.",
     "color": "red",
     "listed": true,
-    "featured": true
+    "featured": true,
+    "image": "/products/MED-0006.svg"
   },
   {
     "id": "MED-0007",
@@ -154,7 +160,8 @@
     "description": "Thông tin thành phần được lấy từ hồ sơ sản phẩm mẫu.",
     "color": "yellow",
     "listed": true,
-    "discount": 12
+    "discount": 12,
+    "image": "/products/MED-0007.svg"
   },
   {
     "id": "MED-0008",
@@ -175,7 +182,8 @@
     "minimum": 20,
     "description": "Sản phẩm hết hạn không được phép bán.",
     "color": "gray",
-    "listed": false
+    "listed": false,
+    "image": "/products/MED-0008.svg"
   },
   {
     "id": "MED-0009",
@@ -196,7 +204,8 @@
     "minimum": 30,
     "description": "Dùng ngoài da. Đọc kỹ hướng dẫn sử dụng trước khi dùng.",
     "color": "green",
-    "listed": true
+    "listed": true,
+    "image": "/products/MED-0009.svg"
   },
   {
     "id": "MED-0010",
@@ -217,7 +226,8 @@
     "minimum": 20,
     "description": "Thông tin sử dụng cần đối chiếu nhãn sản phẩm và tư vấn chuyên môn.",
     "color": "orange",
-    "listed": true
+    "listed": true,
+    "image": "/products/MED-0010.svg"
   },
   {
     "id": "MED-0011",
@@ -238,7 +248,8 @@
     "minimum": 100,
     "description": "Pha đúng lượng nước theo hướng dẫn trên bao bì.",
     "color": "blue",
-    "listed": true
+    "listed": true,
+    "image": "/products/MED-0011.svg"
   },
   {
     "id": "MED-0012",
@@ -259,6 +270,7 @@
     "minimum": 20,
     "description": "Sản phẩm dùng một lần.",
     "color": "cyan",
-    "listed": true
+    "listed": true,
+    "image": "/products/MED-0012.svg"
   }
 ]

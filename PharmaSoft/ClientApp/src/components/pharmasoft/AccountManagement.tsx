@@ -2,6 +2,8 @@ import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { Badge, Button, Icon, IconName } from './App'
 import { roleIcon, type SessionUser } from './roles'
 import { api, errorMessage } from '@/lib/api'
+import { ACCOUNT_COLUMNS, exportToExcel } from '@/lib/excel'
+import { Pagination, usePagination } from './Pagination'
 
 /** Quản lý tài khoản: mọi thao tác gọi API /api/users (server kiểm tra quyền). */
 
@@ -53,6 +55,10 @@ export function AccountManagement({ currentUser }: { currentUser: SessionUser })
   const filtered = useMemo(() => accounts.filter(a =>
     (a.name.toLowerCase().includes(query.toLowerCase()) || a.email.toLowerCase().includes(query.toLowerCase()) || a.username.toLowerCase().includes(query.toLowerCase())) &&
     (roleFilter === 'all' || a.role === roleFilter) && (statusFilter === 'all' || a.status === statusFilter)), [accounts, query, roleFilter, statusFilter])
+  const pg = usePagination(filtered, `${query}|${roleFilter}|${statusFilter}`)
+  function handleExport() {
+    exportToExcel(ACCOUNT_COLUMNS, filtered.map(a => ({ name: a.name, username: a.username, email: a.email, phone: a.phone, role: a.roleLabel, lastLogin: a.lastLoginAt || 'Chưa đăng nhập', status: a.status === 'locked' ? 'Đã khóa' : 'Đang hoạt động' })), 'tai-khoan')
+  }
 
   function notify(text: string, error = false) { setToast({ text, error }); window.setTimeout(() => setToast(null), 3200) }
   function open(type: typeof dialog, account: Account | null = null) { setSelected(account); setFormError(''); setDialog(type) }
@@ -114,16 +120,17 @@ export function AccountManagement({ currentUser }: { currentUser: SessionUser })
           <div className="table-search account-search"><Icon name="search" size={17} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Tìm theo tên, username hoặc email..." /></div>
           <select value={roleFilter} onChange={e => setRoleFilter(e.target.value)}><option value="all">Tất cả vai trò</option>{ROLE_ORDER.map(r => <option key={r} value={r}>{labelOf(r)}</option>)}</select>
           <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="all">Tất cả trạng thái</option><option value="active">Đang hoạt động</option><option value="locked">Đã khóa</option></select>
+          <Button variant="secondary" icon="download" onClick={handleExport}>Xuất Excel</Button>
           <Button icon="plus" onClick={() => { setEditing(false); open('form') }}>Thêm tài khoản</Button>
         </div>
-        <div className="table-wrap"><table className="accounts-table"><thead><tr><th>NGƯỜI DÙNG</th><th>LIÊN HỆ</th><th>VAI TRÒ</th><th>ĐĂNG NHẬP GẦN NHẤT</th><th>TRẠNG THÁI</th><th>THAO TÁC</th></tr></thead><tbody>
-          {filtered.map(account => {
+        <div className="table-wrap"><table className="accounts-table"><thead><tr><th>STT</th><th>NGƯỜI DÙNG</th><th>LIÊN HỆ</th><th>VAI TRÒ</th><th>ĐĂNG NHẬP GẦN NHẤT</th><th>TRẠNG THÁI</th><th>THAO TÁC</th></tr></thead><tbody>
+          {pg.items.map((account, i) => {
             const manageable = canManage(account), self = account.id === currentUser.id
-            return <tr key={account.id}><td><div className="account-user"><span>{account.initials}</span><div><strong>{account.name}{self && ' (bạn)'}</strong><small>{account.username} • {account.id}</small></div></div></td><td><strong>{account.email}</strong><small>{account.phone}</small></td><td><span className="role-chip">{account.roleLabel}</span></td><td>{account.lastLoginAt || 'Chưa đăng nhập'}</td><td><Badge kind={account.status === 'locked' ? 'danger' : 'ok'}>{account.status === 'locked' ? 'Đã khóa' : 'Đang hoạt động'}</Badge></td>
+            return <tr key={account.id}><td className="stt-cell">{pg.start + i + 1}</td><td><div className="account-user"><span>{account.initials}</span><div><strong>{account.name}{self && ' (bạn)'}</strong><small>{account.username} • {account.id}</small></div></div></td><td><strong>{account.email}</strong><small>{account.phone}</small></td><td><span className="role-chip">{account.roleLabel}</span></td><td>{account.lastLoginAt || 'Chưa đăng nhập'}</td><td><Badge kind={account.status === 'locked' ? 'danger' : 'ok'}>{account.status === 'locked' ? 'Đã khóa' : 'Đang hoạt động'}</Badge></td>
               <td><div className="account-actions"><button title="Xem chi tiết" onClick={() => open('detail', account)}><Icon name="file" /></button>{manageable && <><button title="Chỉnh sửa" onClick={() => { setEditing(true); open('form', account) }}><Icon name="settings" /></button><button title="Đặt lại mật khẩu" onClick={() => open('reset', account)}><Icon name="shield" /></button>{!self && <button className={account.status === 'locked' ? 'unlock' : 'lock'} title={account.status === 'locked' ? 'Mở khóa' : 'Khóa'} onClick={() => open('lock', account)}><Icon name={account.status === 'locked' ? 'check' : 'logout'} /></button>}</>}</div></td></tr>
           })}
         </tbody></table>{loadState === 'ok' && filtered.length === 0 && <div className="empty-state"><div><Icon name="search" /></div><strong>Không có tài khoản phù hợp</strong><span>Thử đổi từ khóa hoặc bộ lọc.</span></div>}</div>
-        <div className="pagination"><span>Hiển thị <strong>{filtered.length}</strong> / {accounts.length} tài khoản</span></div>
+        <Pagination page={pg.page} totalPages={pg.totalPages} total={filtered.length} shown={pg.items.length} noun="tài khoản" onPage={pg.setPage} />
       </section>
     </> : <section className="roles-layout">
       <aside className="card role-list"><div><strong>Vai trò hệ thống</strong><small>Chọn vai trò để xem quyền</small></div>{ROLE_ORDER.map((role, index) => <button key={role} className={selectedRole === role ? 'active' : ''} onClick={() => setSelectedRole(role)}><span className={`role-icon role-${index}`}><Icon name={roleIcon(role) as IconName} /></span><span><strong>{labelOf(role)}</strong><small>{accounts.filter(a => a.role === role).length} tài khoản</small></span><Icon name="chevron" size={15} /></button>)}</aside>

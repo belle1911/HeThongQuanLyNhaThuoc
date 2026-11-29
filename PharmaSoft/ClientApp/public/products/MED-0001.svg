@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400" font-family="'Be Vietnam Pro', 'Segoe UI', Arial, sans-serif" role="img" aria-label="Panadol Extra 500mg">
+  <title>Panadol Extra 500mg — ảnh minh họa</title>
+  <rect width="400" height="400" rx="28" fill="#e7f4ec"/>
+  <circle cx="335" cy="70" r="90" fill="#fff" opacity=".45"/>
+  <ellipse cx="205" cy="338" rx="135" ry="14" fill="#18241e" opacity=".08"/>
+  
+  <polygon points="300,92 330,72 330,292 300,312" fill="#0f6b3b"/>
+  <polygon points="80,92 110,72 330,72 300,92" fill="#16834a" opacity=".85"/>
+  <rect x="80" y="92" width="220" height="220" rx="6" fill="#fff" stroke="#16834a" stroke-width="2"/>
+  <rect x="80" y="92" width="220" height="46" rx="6" fill="#16834a"/>
+  <rect x="80" y="126" width="220" height="12" fill="#16834a"/>
+  <text x="96" y="122" font-size="15" font-weight="700" fill="#fff" letter-spacing="1.5">PHARMASOFT</text>
+  <circle cx="276" cy="115" r="12" fill="#fff" opacity=".95"/><path d="M276 108v14M269 115h14" stroke="#16834a" stroke-width="3.2" stroke-linecap="round"/>
+  <text x="96" y="170" font-size="22" font-weight="700" fill="#18241e">Panadol Extra</text><text x="96" y="196" font-size="22" font-weight="700" fill="#18241e">500mg</text><text x="96" y="228" font-size="15" font-weight="600" fill="#0f6b3b">500mg + 65mg</text><text x="96" y="250" font-size="13" fill="#5f6d66">Viên nén bao phim</text>
+  <rect x="80" y="286" width="220" height="26" fill="#e7f4ec"/>
+  <text x="96" y="304" font-size="12" fill="#0f6b3b" font-weight="600">Giảm đau – Hạ sốt</text>
+</svg>

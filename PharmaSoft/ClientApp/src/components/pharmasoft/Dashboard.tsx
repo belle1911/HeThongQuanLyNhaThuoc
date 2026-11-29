@@ -132,7 +132,7 @@ export function Dashboard({ onNavigate }: { onNavigate: (route: string) => void 
       <div className="card dash-chart-card">
         <div className="dash-card-heading"><div><h2>Doanh thu theo ngày</h2><p>{fmtRange(chartRange)}</p></div><div className="chart-legend"><span><i className="green" />Kỳ này</span><span><i className="gray" />Kỳ trước</span></div></div>
         <div className="revenue-highlight"><strong>{money(chartTotal)}</strong><Badge kind={change(chartTotal, chartPrevTotal).positive ? 'ok' : 'warning'}>{change(chartTotal, chartPrevTotal).positive ? '↑' : '↓'} {change(chartTotal, chartPrevTotal).text}</Badge></div>
-        <div className="dual-line-chart">
+        {chartTotal === 0 && chartPrevTotal === 0 ? <div className="empty-state dash-chart-empty"><div><Icon name="chart" /></div><strong>Chưa có doanh thu trong kỳ</strong><span>Chọn "7 ngày qua" hoặc "30 ngày qua" để xem biểu đồ.</span></div> : <div className="dual-line-chart">
           <div className="dash-y-axis">{[1, .75, .5, .25, 0].map(f => <span key={f}>{chartMax > 1 ? shortMoney(chartMax * f) : '0'}</span>)}</div>
           <div className="dash-plot"><i /><i /><i /><i /><i />
             <svg viewBox="0 0 800 210" preserveAspectRatio="none" aria-label="Biểu đồ doanh thu theo ngày">
@@ -143,7 +143,7 @@ export function Dashboard({ onNavigate }: { onNavigate: (route: string) => void 
             </svg>
             <div className="dash-x-axis">{xLabels.map(p => <span key={p.label}>{p.label}</span>)}</div>
           </div>
-        </div>
+        </div>}
       </div>
       <div className="card dash-chart-card monthly-card">
         <div className="dash-card-heading"><div><h2>Doanh thu theo tháng</h2><p>6 tháng gần nhất</p></div><button className="mini-action" onClick={() => onNavigate('Báo cáo – Thống kê')}>Chi tiết <Icon name="chevron" size={13} /></button></div>

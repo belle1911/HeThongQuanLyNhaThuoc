@@ -9,6 +9,23 @@ export interface ExcelColumn {
   width?: number
 }
 
+/** Dữ liệu sheet: dòng tiêu đề + các dòng, luôn có cột STT (1..n) đứng đầu. */
+export function toSheetRows(columns: ExcelColumn[], rows: Record<string, unknown>[]): (string | number)[][] {
+  const header: (string | number)[] = ['STT', ...columns.map((c) => c.label)]
+  const data = rows.map((row, i) => [
+    i + 1,
+    ...columns.map((c) => {
+      const val = row[c.key]
+      return val === null || val === undefined ? '' : String(val)
+    }),
+  ])
+  return [header, ...data]
+}
+
+function columnWidths(columns: ExcelColumn[]) {
+  return [{ wch: 6 }, ...columns.map((c) => ({ wch: c.width ?? 20 }))]
+}
+
 /** Xuất mảng object thành file .xlsx và tự động download */
 export function exportToExcel<T extends Record<string, unknown>>(
   columns: ExcelColumn[],
@@ -16,24 +33,8 @@ export function exportToExcel<T extends Record<string, unknown>>(
   filename = 'pharmasoft-export',
 ): void {
   import('xlsx').then((XLSX) => {
-    // Tạo header row
-    const header = columns.map((c) => c.label)
-
-    // Tạo data rows
-    const data = rows.map((row) =>
-      columns.map((c) => {
-        const val = row[c.key]
-        if (val === null || val === undefined) return ''
-        return String(val)
-      }),
-    )
-
-    // Tạo worksheet
-    const wsData = [header, ...data]
-    const ws = XLSX.utils.aoa_to_sheet(wsData)
-
-    // Set column widths
-    ws['!cols'] = columns.map((c) => ({ wch: c.width ?? 20 }))
+    const ws = XLSX.utils.aoa_to_sheet(toSheetRows(columns, rows))
+    ws['!cols'] = columnWidths(columns)
 
     // Style header row (bold)
     const range = XLSX.utils.decode_range(ws['!ref'] || 'A1')
@@ -69,15 +70,8 @@ export function exportMultiSheet(
     const wb = XLSX.utils.book_new()
 
     sheets.forEach(({ name, columns, rows }) => {
-      const header = columns.map((c) => c.label)
-      const data = rows.map((row) =>
-        columns.map((c) => {
-          const val = row[c.key]
-          return val === null || val === undefined ? '' : String(val)
-        }),
-      )
-      const ws = XLSX.utils.aoa_to_sheet([header, ...data])
-      ws['!cols'] = columns.map((c) => ({ wch: c.width ?? 20 }))
+      const ws = XLSX.utils.aoa_to_sheet(toSheetRows(columns, rows))
+      ws['!cols'] = columnWidths(columns)
       XLSX.utils.book_append_sheet(wb, ws, name.substring(0, 31))
     })
 
@@ -157,6 +151,44 @@ export const INVENTORY_COLUMNS: ExcelColumn[] = [
   { key: 'status', label: 'Trạng thái', width: 18 },
 ]
 
+export const STOCK_COLUMNS: ExcelColumn[] = [
+  { key: 'name', label: 'Thuốc', width: 30 },
+  { key: 'batch', label: 'Số lô', width: 14 },
+  { key: 'warehouse', label: 'Kho', width: 18 },
+  { key: 'quantity', label: 'Tồn kho', width: 10 },
+  { key: 'value', label: 'Giá trị (VNĐ)', width: 16 },
+  { key: 'expiry', label: 'Hạn sử dụng', width: 14 },
+  { key: 'status', label: 'Trạng thái', width: 16 },
+]
+
+export const INVENTORY_DOC_COLUMNS: ExcelColumn[] = [
+  { key: 'id', label: 'Mã phiếu', width: 18 },
+  { key: 'date', label: 'Ngày', width: 12 },
+  { key: 'partner', label: 'Nhà cung cấp / Lý do / Kho', width: 30 },
+  { key: 'medicine', label: 'Thuốc', width: 28 },
+  { key: 'batch', label: 'Số lô', width: 14 },
+  { key: 'quantity', label: 'Số lượng', width: 10 },
+  { key: 'employee', label: 'Người lập', width: 20 },
+  { key: 'status', label: 'Trạng thái', width: 16 },
+]
+
+export const ACCOUNT_COLUMNS: ExcelColumn[] = [
+  { key: 'name', label: 'Họ tên', width: 25 },
+  { key: 'username', label: 'Tên đăng nhập', width: 18 },
+  { key: 'email', label: 'Email', width: 28 },
+  { key: 'phone', label: 'Điện thoại', width: 14 },
+  { key: 'role', label: 'Vai trò', width: 18 },
+  { key: 'lastLogin', label: 'Đăng nhập gần nhất', width: 20 },
+  { key: 'status', label: 'Trạng thái', width: 14 },
+]
+
+export const AUDIT_COLUMNS: ExcelColumn[] = [
+  { key: 'time', label: 'Thời gian', width: 20 },
+  { key: 'actor', label: 'Người thực hiện', width: 22 },
+  { key: 'action', label: 'Thao tác', width: 16 },
+  { key: 'module', label: 'Phân hệ', width: 18 },
+  { key: 'detail', label: 'Nội dung', width: 50 },
+]
 
 /** Đọc sheet đầu tiên của file Excel/CSV thành mảng object, khóa là tiêu đề cột (dòng 1). */
 export async function readExcelRows(file: File): Promise<Record<string, string>[]> {
