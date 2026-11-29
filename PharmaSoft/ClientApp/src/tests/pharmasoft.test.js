@@ -140,3 +140,18 @@ test('Phân trang: rút gọn nút trang khi nhiều trang', () => {
   assert.deepStrictEqual(pageNumbers(1, 12), [1, 2, '…', 12])
   assert.deepStrictEqual(pageNumbers(12, 12), [1, '…', 11, 12])
 })
+
+import { toSheetRows, STOCK_COLUMNS, INVENTORY_DOC_COLUMNS, ACCOUNT_COLUMNS, AUDIT_COLUMNS } from '../lib/excel.ts'
+
+test('Excel: mọi file xuất có cột STT đầu tiên, đánh số 1..n', () => {
+  const aoa = toSheetRows([{ key: 'name', label: 'Tên' }], [{ name: 'A' }, { name: 'B' }])
+  assert.deepStrictEqual(aoa, [['STT', 'Tên'], [1, 'A'], [2, 'B']])
+})
+
+test('Excel: có cột cho Tồn kho, phiếu Kho, Tài khoản, Nhật ký; tài khoản không lộ mật khẩu', () => {
+  for (const cols of [STOCK_COLUMNS, INVENTORY_DOC_COLUMNS, ACCOUNT_COLUMNS, AUDIT_COLUMNS]) {
+    assert.ok(cols.length >= 4)
+    assert.ok(cols.every(c => c.key && c.label))
+  }
+  assert.ok(!ACCOUNT_COLUMNS.some(c => /pass|token|hash/i.test(c.key)))
+})
