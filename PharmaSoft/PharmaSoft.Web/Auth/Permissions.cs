@@ -105,7 +105,7 @@ public static class Permissions
     };
 
     /// <summary>Tên không bao giờ được trả qua API dữ liệu (tài khoản, dữ liệu cũ đã chuyển đổi).</summary>
-    public static readonly HashSet<string> Reserved = new() { "users", "commerce", "pos-products", "sessions" };
+    public static readonly HashSet<string> Reserved = new() { "users", "commerce", "pos-products", "sessions", AuthService.UsersKey, AuthService.RevokedKey };
 
     public static bool CanRead(string role, string collection) =>
         !Reserved.Contains(collection) &&

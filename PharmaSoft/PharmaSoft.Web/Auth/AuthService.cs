@@ -108,17 +108,36 @@ public class AuthService
 
     // ───────────────────────── Khởi tạo ─────────────────────────
 
+    /// <summary>Database Postgres đang dùng (null = lưu file). Tài khoản lưu trong database để không mất khi server (Render) khởi động lại.</summary>
+    private IDataStore? _db;
+    /// <summary>Tên collection riêng trong database (không trả qua API dữ liệu, xem Permissions.Reserved).</summary>
+    public const string UsersKey = "auth-users", RevokedKey = "auth-revoked";
+
+    private async Task<string?> ReadPrivateAsync(string path, string key) =>
+        _db != null ? await _db.GetAsync(key) : File.Exists(path) ? await File.ReadAllTextAsync(path, Encoding.UTF8) : null;
+
+    private async Task WritePrivateAsync(string path, string key, string content)
+    {
+        if (_db != null) await _db.SaveAsync(key, content, "Hệ thống", Array.Empty<AuditEntry>());
+        else await WriteAtomicAsync(path, content);
+    }
+
     public async Task InitAsync(IDataStore store)
     {
+        // Chỉ Postgres lưu tài khoản trong database; Oracle vẫn đọc file users.json để chép sang bảng quan hệ
+        _db = store is PostgresDataStore ? store : null;
         if (File.Exists(_seedFile))
         {
             var seed = JsonSerializer.Deserialize<List<UserAccount>>(await File.ReadAllTextAsync(_seedFile, Encoding.UTF8), Json) ?? new();
             _seedPasswords = seed.Where(u => !string.IsNullOrEmpty(u.LegacyPassword)).ToDictionary(u => u.Id, u => u.LegacyPassword!);
         }
 
-        if (File.Exists(_usersFile))
+        var savedUsers = await ReadPrivateAsync(_usersFile, UsersKey);
+        // Chuyển sang database lần đầu: lấy tài khoản từ file cũ nếu còn
+        if (savedUsers == null && _db != null && File.Exists(_usersFile)) savedUsers = await File.ReadAllTextAsync(_usersFile, Encoding.UTF8);
+        if (savedUsers != null)
         {
-            _users = JsonSerializer.Deserialize<List<UserAccount>>(await File.ReadAllTextAsync(_usersFile, Encoding.UTF8), Json) ?? new();
+            _users = JsonSerializer.Deserialize<List<UserAccount>>(savedUsers, Json) ?? new();
         }
         else
         {
@@ -149,14 +168,14 @@ public class AuthService
             if (!Roles.IsValid(u.Role)) { u.Role = Roles.Customer; changed = true; }
             if (string.IsNullOrEmpty(u.Initials)) { u.Initials = InitialsOf(u.Name); changed = true; }
         }
-        if (changed || !File.Exists(_usersFile)) await SaveUsersAsync();
+        if (changed || await ReadPrivateAsync(_usersFile, UsersKey) == null) await SaveUsersAsync();
 
         // Xóa bản dữ liệu cũ chứa mật khẩu dạng chữ
         if (await store.GetAsync("users") != null) await store.DeleteAsync("users");
 
-        if (File.Exists(_revokedFile))
+        if (await ReadPrivateAsync(_revokedFile, RevokedKey) is { } revokedJson)
         {
-            var saved = JsonSerializer.Deserialize<Dictionary<string, DateTime>>(await File.ReadAllTextAsync(_revokedFile, Encoding.UTF8), Json) ?? new();
+            var saved = JsonSerializer.Deserialize<Dictionary<string, DateTime>>(revokedJson, Json) ?? new();
             _revoked = saved.Where(p => p.Value > DateTime.UtcNow).ToDictionary(p => p.Key, p => p.Value);
         }
         // Phiên lưu kiểu cũ không còn dùng (token có chữ ký không cần lưu phiên)
@@ -164,7 +183,7 @@ public class AuthService
         if (File.Exists(legacySessions)) File.Delete(legacySessions);
     }
 
-    private async Task SaveUsersAsync() => await WriteAtomicAsync(_usersFile, JsonSerializer.Serialize(_users, Json));
+    private async Task SaveUsersAsync() => await WritePrivateAsync(_usersFile, UsersKey, JsonSerializer.Serialize(_users, Json));
     private async Task SaveRevokedAsync()
     {
         Dictionary<string, DateTime> snapshot;
@@ -173,7 +192,7 @@ public class AuthService
             foreach (var k in _revoked.Where(p => p.Value <= DateTime.UtcNow).Select(p => p.Key).ToList()) _revoked.Remove(k);
             snapshot = new(_revoked);
         }
-        await WriteAtomicAsync(_revokedFile, JsonSerializer.Serialize(snapshot, Json));
+        await WritePrivateAsync(_revokedFile, RevokedKey, JsonSerializer.Serialize(snapshot, Json));
     }
 
     /// <summary>Cấp token mới cho tài khoản (12 giờ, hoặc 30 ngày khi ghi nhớ đăng nhập).</summary>

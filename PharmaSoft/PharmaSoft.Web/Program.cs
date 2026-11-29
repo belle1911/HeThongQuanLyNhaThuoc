@@ -23,8 +23,13 @@ var dataDir = Path.Combine(builder.Environment.ContentRootPath, builder.Configur
 var seedDir = Directory.Exists(Path.Combine(builder.Environment.ContentRootPath, "Seed"))
     ? Path.Combine(builder.Environment.ContentRootPath, "Seed")
     : Path.Combine(AppContext.BaseDirectory, "Seed");
-var provider = builder.Configuration["Storage:Provider"] ?? "File";
-IDataStore store = provider.Equals("Oracle", StringComparison.OrdinalIgnoreCase)
+// Postgres (Neon / Supabase miễn phí) cho bản online: dữ liệu không mất khi Render ngủ / khởi động lại / deploy.
+// Bật bằng Storage:Provider=Postgres + ConnectionStrings:Postgres, hoặc chỉ cần đặt biến môi trường DATABASE_URL.
+var postgresUrl = builder.Configuration.GetConnectionString("Postgres") is { Length: > 0 } pg ? pg : builder.Configuration["DATABASE_URL"];
+var provider = builder.Configuration["Storage:Provider"] ?? (!string.IsNullOrWhiteSpace(postgresUrl) ? "Postgres" : "File");
+IDataStore store = provider.Equals("Postgres", StringComparison.OrdinalIgnoreCase)
+    ? new PostgresDataStore(postgresUrl ?? throw new InvalidOperationException("Thiếu ConnectionStrings:Postgres hoặc DATABASE_URL."))
+    : provider.Equals("Oracle", StringComparison.OrdinalIgnoreCase)
     ? new OracleDataStore(builder.Configuration.GetConnectionString("Oracle")
         ?? throw new InvalidOperationException("Thiếu ConnectionStrings:Oracle trong appsettings."),
         dataDir, LoggerFactory.Create(lb => lb.AddSimpleConsole(o => o.SingleLine = true)).CreateLogger<OracleDataStore>())

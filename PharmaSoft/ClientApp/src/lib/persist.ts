@@ -66,6 +66,27 @@ export function clearData() {
   timers.clear(); inflight.clear(); dirty.clear()
 }
 
+/** Có thay đổi chưa lưu xong lên server không (đang chờ gửi hoặc đang gửi). */
+export function hasPendingChanges(): boolean { return dirty.size > 0 || inflight.size > 0 }
+
+/** Gửi ngay mọi thay đổi đang chờ (không đợi hết thời gian gộp 0,4 giây). */
+export function flushPending() {
+  for (const name of [...timers.keys()]) { window.clearTimeout(timers.get(name)); timers.delete(name); void flush(name) }
+}
+
+if (typeof window !== 'undefined') {
+  // Ẩn tab / chuyển app / đóng trang: lưu ngay các thay đổi vừa sửa
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPending() })
+  window.addEventListener('pagehide', flushPending)
+  // Còn thay đổi chưa lưu xong: trình duyệt hỏi lại trước khi rời trang
+  window.addEventListener('beforeunload', event => {
+    if (!hasPendingChanges()) return
+    flushPending()
+    event.preventDefault()
+    event.returnValue = ''
+  })
+}
+
 function schedule(collection: string, delay = 400) {
   dirty.add(collection)
   window.clearTimeout(timers.get(collection))

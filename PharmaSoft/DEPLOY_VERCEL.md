@@ -27,7 +27,21 @@ Vercel và Render kết nối với **bản fork** vì repo gốc thuộc tài k
 ## Lưu ý gói miễn phí của Render
 
 - Server tự ngủ sau 15 phút không có ai dùng; lần mở đầu chờ khoảng 30–60 giây. Trước buổi demo, mở trang trước vài phút.
-- Dữ liệu lưu trên ổ đĩa tạm của container: mỗi lần server khởi động lại hoặc deploy bản mới, dữ liệu **reset về dữ liệu mẫu** (`PharmaSoft.Web/Seed`). Tài khoản mẫu luôn còn; tài khoản đăng ký mới và đơn hàng tạo thêm sẽ mất.
+- Nếu chưa cấu hình database, dữ liệu lưu trên ổ đĩa tạm của container: mỗi lần server khởi động lại hoặc deploy bản mới, dữ liệu **reset về dữ liệu mẫu** (`PharmaSoft.Web/Seed`). Cấu hình Postgres miễn phí như dưới đây để dữ liệu được giữ lại.
+
+## Lưu dữ liệu lâu dài bằng PostgreSQL miễn phí (Neon)
+
+Khi có biến môi trường `DATABASE_URL`, backend tự lưu toàn bộ dữ liệu (thuốc, kho, đơn hàng, tài khoản, nhật ký) vào Postgres thay cho file. Lần chạy đầu tiên tự tạo bảng và nạp dữ liệu mẫu; các lần khởi động sau giữ nguyên dữ liệu.
+
+1. Vào https://neon.tech → đăng ký (đăng nhập bằng GitHub được) → **Create project**, chọn vùng **Singapore** (gần Render Singapore, nhanh nhất), đặt tên database, ví dụ `pharmasoft`.
+2. Trong project, bấm **Connect** → chọn **Connection string** → chép chuỗi dạng `postgresql://<user>:<mật khẩu>@ep-....neon.tech/pharmasoft?sslmode=require`.
+3. Trên Render → Web Service `pharmasoft08` → **Environment** → thêm biến `DATABASE_URL` = chuỗi vừa chép → **Save changes** (Render tự khởi động lại).
+4. Kiểm tra `https://pharmasoft08.onrender.com/api/health` thấy `"storage":"Postgres"` là xong.
+
+- Chuỗi kết nối có mật khẩu database: chỉ dán vào Render, **không** ghi vào file trong repo.
+- Dữ liệu cũ trên Render (file tạm) không được chuyển sang; Postgres bắt đầu từ dữ liệu mẫu.
+- Muốn quay về dữ liệu mẫu: trong Neon mở **SQL Editor** chạy `DROP TABLE app_collections, app_audit;` rồi khởi động lại server trên Render.
+- Chạy trên máy với Postgres: đặt `ConnectionStrings:Postgres` (hoặc `DATABASE_URL`) trong `PharmaSoft.Web/appsettings.Local.json` (file này không được đưa lên GitHub).
 
 ---
 
