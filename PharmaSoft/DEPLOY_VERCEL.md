@@ -1,87 +1,102 @@
-# Deploy PHARMASOFT: giao diện trên Vercel, backend trên VPS
+# Deploy PHARMASOFT: giao diện trên Vercel, backend trên Render
 
-Vercel không chạy được backend ASP.NET Core và không giữ được file dữ liệu, nên hệ thống chia làm hai phần:
+## Bản đang chạy
+
+| Thành phần | Link |
+|---|---|
+| Website (FE, Vercel) | https://pharmasoft-08.vercel.app |
+| API – Swagger | https://pharmasoft-08.vercel.app/api-docs |
+| Backend (BE, Render) | https://pharmasoft08.onrender.com |
 
 ```
-Người dùng ──► https://<ten-du-an>.vercel.app      (giao diện React, Vercel)
-                  └─ /api/*, /api-docs/*  ──►  BACKEND_URL  (ASP.NET Core + dữ liệu, VPS chạy Docker)
+Người dùng ──► https://pharmasoft-08.vercel.app         (giao diện React, Vercel)
+                  └─ /api/*, /api-docs/*  ──►  https://pharmasoft08.onrender.com  (ASP.NET Core, Render)
 ```
 
-Trình duyệt chỉ làm việc với tên miền Vercel. Hàm `ClientApp/api/backend-proxy.ts` chuyển tiếp các request `/api` và `/api-docs` sang backend, nên không cần cấu hình CORS và Swagger vẫn mở được tại `https://<ten-du-an>.vercel.app/api-docs`.
+Vercel không chạy được backend ASP.NET Core và không giữ được file dữ liệu, nên backend chạy riêng trên Render (bằng `Dockerfile` có sẵn).
+Trình duyệt chỉ làm việc với tên miền Vercel. Hàm `ClientApp/api/backend-proxy.ts` chuyển tiếp `/api` và `/api-docs` sang backend, nên không cần cấu hình CORS.
 
-## 1. Chuẩn bị code trên nhánh `main`
+## Cập nhật bản online
 
-Vercel build từ nhánh `main`. Merge pull request có các file `ClientApp/vercel.json` và `ClientApp/api/backend-proxy.ts` vào `main` trước.
-Lưu ý: merge vào `main` cũng kích hoạt GitHub Actions deploy lại backend trên VPS.
+1. Merge code vào `main` của repo gốc `belle1911/HeThongQuanLyNhaThuoc`.
+2. Vào bản fork `phuocbinh2106/HeThongQuanLyNhaThuoc` trên GitHub, bấm **Sync fork → Update branch**.
+3. Vercel và Render tự build lại từ nhánh `main` của bản fork (Render khoảng 5–10 phút, Vercel khoảng 1 phút).
 
-## 2. Tạo khóa bí mật cho proxy
+Vercel và Render kết nối với **bản fork** vì repo gốc thuộc tài khoản khác. Vercel chỉ import được repo khi Vercel GitHub App được cài trên tài khoản chủ repo.
 
-Khóa này giúp backend biết IP thật của người dùng (để giới hạn số lần đăng nhập sai tính riêng từng người). Tạo một chuỗi ngẫu nhiên, ví dụ trong PowerShell:
+## Lưu ý gói miễn phí của Render
 
-```powershell
-[guid]::NewGuid().ToString('N')
-```
+- Server tự ngủ sau 15 phút không có ai dùng; lần mở đầu chờ khoảng 30–60 giây. Trước buổi demo, mở trang trước vài phút.
+- Dữ liệu lưu trên ổ đĩa tạm của container: mỗi lần server khởi động lại hoặc deploy bản mới, dữ liệu **reset về dữ liệu mẫu** (`PharmaSoft.Web/Seed`). Tài khoản mẫu luôn còn; tài khoản đăng ký mới và đơn hàng tạo thêm sẽ mất.
 
-Dùng **cùng một chuỗi** cho Vercel (bước 3) và VPS (bước 4). Không đưa chuỗi này lên GitHub.
+---
 
-## 3. Tạo project trên Vercel
+## Cách đã cấu hình (làm lại từ đầu nếu cần)
 
-1. Vào https://vercel.com/new → mục **Import Git Repository** (không dùng "Clone", vì clone tạo repo mới và sẽ không tự deploy khi nhóm push code).
-2. Chọn repo `belle1911/HeThongQuanLyNhaThuoc`. Nếu không thấy repo: chủ repo cần cài **Vercel GitHub App** cho repo này, hoặc tự tạo project từ tài khoản của chủ repo.
-3. **Project Name**: chỉ dùng chữ thường, số và `-` (ví dụ `pharmasoft-nhom8`).
-4. **Root Directory**: bấm *Edit* và chọn `PharmaSoft/ClientApp`. Framework tự nhận là **Vite**; lệnh build và thư mục `dist` đã khai báo sẵn trong `vercel.json`.
-5. **Environment Variables**: thêm 2 biến:
+### 1. Fork repo
+Trên GitHub, bấm **Fork** repo `belle1911/HeThongQuanLyNhaThuoc` về tài khoản của mình.
 
-   | Tên | Giá trị | Ví dụ |
-   |---|---|---|
-   | `BACKEND_URL` | Địa chỉ backend trên VPS, **không** có dấu `/` ở cuối | `https://api.ten-mien.vn` hoặc `http://123.45.67.89` |
-   | `PROXY_KEY` | Chuỗi bí mật ở bước 2 | `3f9c…` |
+### 2. Backend trên Render
+1. https://render.com → đăng nhập bằng GitHub → **New + → Web Service** → chọn bản fork.
+2. Cấu hình:
 
-6. Bấm **Deploy**. Từ lần sau, mỗi lần push lên `main` Vercel tự build lại.
+   | Ô | Giá trị |
+   |---|---|
+   | Name | `pharmasoft08` (quyết định địa chỉ `https://<name>.onrender.com`) |
+   | Language | `Docker` |
+   | Branch | `main` |
+   | Region | `Singapore` |
+   | Root Directory | `PharmaSoft` |
+   | Dockerfile Path | `./Dockerfile` |
+   | Instance Type | `Free` |
 
-Đổi biến môi trường sau khi đã deploy thì vào **Settings → Environment Variables**, sửa xong vào **Deployments → Redeploy** để áp dụng.
+3. **Environment Variables**:
 
-## 4. Cấu hình VPS
+   | Key | Value |
+   |---|---|
+   | `PORT` | `8080` |
+   | `Proxy__Key` | bấm **Generate** để tạo chuỗi bí mật, chép lại để dùng cho Vercel |
 
-1. Trong thư mục `PharmaSoft` trên VPS (`/var/www/HeThongQuanLyNhaThuoc/PharmaSoft`), tạo file `.env` (đã có trong `.gitignore`):
+4. **Advanced → Health Check Path**: `/api/health` → **Deploy web service**.
+5. Kiểm tra: mở `https://<name>.onrender.com/api/health` thấy `{"status":"ok",...}`.
 
-   ```
-   PROXY_KEY=<chuỗi bí mật ở bước 2>
-   ```
+### 3. Giao diện trên Vercel
+1. https://vercel.com/new → **Import Git Repository** (không dùng "Clone") → chọn bản fork.
+2. **Project Name**: chữ thường, số, dấu `-` (ví dụ `pharmasoft-08`).
+3. **Root Directory**: `PharmaSoft/ClientApp`. **Application Preset**: Vite. Lệnh build và thư mục `dist` đã khai báo trong `vercel.json`.
+4. **Settings → Environment Variables** (không phải mục *Domains*), tích môi trường **Production**:
 
-2. Chạy lại container: `docker compose up -d --build` (hoặc push lên `main` để GitHub Actions tự chạy).
-3. Nginx chuyển request vào `127.0.0.1:5000` cần gửi kèm IP và giao thức gốc:
+   | Key | Value |
+   |---|---|
+   | `BACKEND_URL` | `https://<name>.onrender.com` (không có dấu `/` ở cuối) |
+   | `PROXY_KEY` | cùng chuỗi với `Proxy__Key` trên Render |
 
-   ```nginx
-   location / {
-       proxy_pass http://127.0.0.1:5000;
-       proxy_set_header Host $host;
-       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-       proxy_set_header X-Forwarded-Proto $scheme;
-   }
-   ```
+5. **Deployments → ⋯ → Redeploy**. Biến môi trường chỉ có hiệu lực ở lần deploy **sau khi** lưu biến.
 
-4. Nên dùng HTTPS cho backend (ví dụ chứng chỉ miễn phí Let's Encrypt qua `certbot --nginx`), rồi đặt `BACKEND_URL` là địa chỉ `https://...`.
+`PROXY_KEY` giúp backend biết IP thật của người dùng khi request đi qua Vercel, để giới hạn số lần đăng nhập (30 lần/phút) tính riêng từng người.
 
-## 5. Kiểm tra sau khi deploy
+## Kiểm tra sau khi deploy
 
 | Mở | Kết quả đúng |
 |---|---|
-| `https://<ten-du-an>.vercel.app` | Màn hình đăng nhập, có danh sách tài khoản mẫu |
-| `https://<ten-du-an>.vercel.app/api/health` | `{"status":"ok","service":"PHARMASOFT",...}` |
-| `https://<ten-du-an>.vercel.app/api-docs` | Trang Swagger của PHARMASOFT API |
+| `https://pharmasoft-08.vercel.app` | Màn hình đăng nhập, có danh sách tài khoản mẫu |
+| `https://pharmasoft-08.vercel.app/api/health` | `{"status":"ok","service":"PHARMASOFT",...}` |
+| `https://pharmasoft-08.vercel.app/api-docs` | Trang Swagger của PHARMASOFT API |
 
 ## Lỗi thường gặp
 
 | Hiện tượng | Nguyên nhân / cách xử lý |
 |---|---|
-| `Chưa cấu hình BACKEND_URL trên Vercel` | Thiếu biến `BACKEND_URL` hoặc chưa Redeploy sau khi thêm biến |
-| `Không kết nối được máy chủ PHARMASOFT` (502) | Sai `BACKEND_URL`, VPS tắt, hoặc tường lửa chặn cổng 80/443 |
-| Đăng nhập nhiều người cùng lúc bị báo "thao tác quá nhanh" | `PROXY_KEY` trên Vercel và VPS không giống nhau (hoặc chưa đặt), nên backend coi mọi người là một IP |
+| `Chưa cấu hình BACKEND_URL trên Vercel` | Thiếu biến `BACKEND_URL`, biến không gắn môi trường Production, hoặc chưa Redeploy sau khi lưu biến |
+| `Không kết nối được máy chủ PHARMASOFT` (502) | Sai `BACKEND_URL` hoặc service Render đang lỗi; xem tab **Logs** trên Render |
+| Trang chờ rất lâu ở lần mở đầu | Server Render đang thức dậy sau khi ngủ, chờ khoảng 1 phút |
+| Domain báo "Invalid Configuration" trên Vercel | Đã nhập địa chỉ Render vào mục **Domains**; xóa đi và khai báo ở **Environment Variables** |
+| Nhiều người đăng nhập cùng lúc bị "thao tác quá nhanh" | `PROXY_KEY` (Vercel) và `Proxy__Key` (Render) không giống nhau |
 | Build lỗi trên Vercel | Kiểm tra **Root Directory** là `PharmaSoft/ClientApp` |
 
-## Ghi cho báo cáo (Phần 4 – Xuất bản phần mềm)
+## Phương án VPS (khi nhóm có VPS riêng)
 
-- Website (FE): `https://<ten-du-an>.vercel.app`
-- API (Swagger): `https://<ten-du-an>.vercel.app/api-docs`
-- Backend (BE): địa chỉ `BACKEND_URL` trên VPS
+Backend có thể chạy trên VPS bằng `docker compose up -d --build` trong thư mục `PharmaSoft` (dữ liệu giữ lâu dài trong `pharmasoft-data`).
+Khai báo 3 secret `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` trên GitHub thì workflow **Deploy VPS** tự deploy mỗi lần có code mới vào `main`
+(chưa khai báo thì workflow tự bỏ qua). Đặt `PROXY_KEY=<chuỗi bí mật>` trong file `PharmaSoft/.env` trên VPS, Nginx chuyển tiếp với
+`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, rồi đổi `BACKEND_URL` trên Vercel sang địa chỉ VPS.

@@ -1,5 +1,16 @@
 # PHARMASOFT (ASP.NET Core + giao diện Figma + lưu dữ liệu thật)
 
+## Bản chạy online
+| Thành phần | Link |
+|---|---|
+| Website (FE, Vercel) | https://pharmasoft-08.vercel.app |
+| API – Swagger | https://pharmasoft-08.vercel.app/api-docs |
+| Backend (BE, Render) | https://pharmasoft08.onrender.com |
+| Mã nguồn (GitHub) | https://github.com/belle1911/HeThongQuanLyNhaThuoc |
+
+Giao diện chạy trên Vercel, backend chạy trên Render (gói miễn phí): server ngủ sau 15 phút không dùng nên lần mở đầu chờ khoảng 30–60 giây,
+và dữ liệu tự reset về dữ liệu mẫu mỗi khi server khởi động lại. Cách deploy: [DEPLOY_VERCEL.md](DEPLOY_VERCEL.md).
+
 ## Chạy ngay (chỉ cần .NET SDK 8 trở lên)
 ```powershell
 cd PharmaSoft.Web
@@ -50,8 +61,10 @@ Dữ liệu mẫu nằm ở `PharmaSoft.Web/Seed/*.json`, được nạp tự đ
 Thông báo được tạo tự động khi có đơn online mới, khi thuốc xuống dưới mức tồn tối thiểu và khi đơn của khách đổi trạng thái.
 Thuốc đã có giao dịch không bị xóa hẳn mà chuyển sang **Ngừng kinh doanh** (có thể kinh doanh lại).
 
-## Deploy lên Vercel (giao diện) + VPS (backend)
-Xem hướng dẫn từng bước trong [DEPLOY_VERCEL.md](DEPLOY_VERCEL.md).
+## Deploy
+Giao diện trên Vercel (project `pharmasoft-08`, build từ bản fork `phuocbinh2106/HeThongQuanLyNhaThuoc`), backend trên Render (Web Service `pharmasoft08`, chạy `Dockerfile`).
+Cập nhật bản online: merge code vào repo `belle1911`, rồi bấm **Sync fork** trên bản fork; Vercel và Render tự build lại.
+Hướng dẫn chi tiết và cách xử lý lỗi: [DEPLOY_VERCEL.md](DEPLOY_VERCEL.md).
 
 ## Chạy với Oracle 23ai + Docker + DBeaver (1 lệnh)
 Mở Docker Desktop (đợi Running), mở thư mục PharmaSoft trong VS Code, vào Terminal và gõ:

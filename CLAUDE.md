@@ -16,9 +16,24 @@
   - `MẪU SRS.docx`, `Tuan_03_Backlog.pdf` — mẫu của giảng viên.
   - `CaiDatHeThong.docx` — hướng dẫn cài đặt hệ thống.
 - Mã nguồn nằm trong repo `HeThongQuanLyNhaThuoc/PharmaSoft` (xem `PharmaSoft/README.md`):
-  - `PharmaSoft.Web/` — Backend ASP.NET Core (.NET 8), API `/api/auth`, `/api/users`, `/api/shop`, `/api/data`, `/api/audit`, `/api/health`. Dữ liệu mẫu ở `PharmaSoft.Web/Seed`.
+  - `PharmaSoft.Web/` — Backend ASP.NET Core (.NET 8), API `/api/auth`, `/api/users`, `/api/shop`, `/api/pos`, `/api/orders`, `/api/search`, `/api/notices`, `/api/mail`, `/api/data`, `/api/audit`, `/api/health` (tài liệu tại `/api-docs`). Dữ liệu mẫu ở `PharmaSoft.Web/Seed`.
   - `ClientApp/` — Frontend React + Vite + Tailwind CSS (thiết kế từ Figma), build ra `PharmaSoft.Web/wwwroot`.
   - `Database/` — Oracle 23ai (28 bảng, Duality View), chạy bằng Docker.
+
+## Bản deploy
+
+| Thành phần | Link |
+|---|---|
+| Website (FE, Vercel) | https://pharmasoft-08.vercel.app |
+| API – Swagger | https://pharmasoft-08.vercel.app/api-docs |
+| Backend (BE, Render) | https://pharmasoft08.onrender.com |
+| Mã nguồn (GitHub) | https://github.com/belle1911/HeThongQuanLyNhaThuoc |
+
+- Giao diện: Vercel, project `pharmasoft-08`, build từ bản fork `phuocbinh2106/HeThongQuanLyNhaThuoc` (Root Directory `PharmaSoft/ClientApp`). Biến môi trường: `BACKEND_URL`, `PROXY_KEY`.
+- Backend: Render, Web Service `pharmasoft08` (Docker, Root Directory `PharmaSoft`, gói Free). Biến môi trường: `PORT=8080`, `Proxy__Key` (trùng `PROXY_KEY` trên Vercel).
+- Cập nhật bản online: merge vào `belle1911/main` → **Sync fork** trên `phuocbinh2106` → Vercel và Render tự build lại.
+- Render miễn phí: server ngủ sau 15 phút không dùng, dữ liệu reset về dữ liệu mẫu (`PharmaSoft.Web/Seed`) mỗi lần khởi động lại.
+- Chi tiết: `PharmaSoft/DEPLOY_VERCEL.md`.
 
 ## Quy tắc làm việc
 
