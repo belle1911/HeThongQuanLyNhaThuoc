@@ -75,6 +75,8 @@ Trên GitHub, bấm **Fork** repo `belle1911/HeThongQuanLyNhaThuoc` về tài kh
 
 `PROXY_KEY` giúp backend biết IP thật của người dùng khi request đi qua Vercel, để giới hạn số lần đăng nhập (30 lần/phút) tính riêng từng người.
 
+`Proxy__Key` trên Render còn là khóa ký token đăng nhập (nếu không đặt riêng `Auth__TokenKey`). Nhờ vậy khi Render ngủ dậy hoặc deploy lại, người dùng **không bị đăng xuất**. Đổi khóa này thì mọi người phải đăng nhập lại.
+
 ## Kiểm tra sau khi deploy
 
 | Mở | Kết quả đúng |
@@ -91,6 +93,7 @@ Trên GitHub, bấm **Fork** repo `belle1911/HeThongQuanLyNhaThuoc` về tài kh
 | `Không kết nối được máy chủ PHARMASOFT` (502) | Sai `BACKEND_URL` hoặc service Render đang lỗi; xem tab **Logs** trên Render |
 | Trang chờ rất lâu ở lần mở đầu | Server Render đang thức dậy sau khi ngủ, chờ khoảng 1 phút |
 | Domain báo "Invalid Configuration" trên Vercel | Đã nhập địa chỉ Render vào mục **Domains**; xóa đi và khai báo ở **Environment Variables** |
+| Đang dùng thì bị văng ra trang đăng nhập | Thiếu `Proxy__Key` trên Render (token ký bằng khóa ngẫu nhiên, mất khi server khởi động lại) hoặc vừa đổi khóa |
 | Nhiều người đăng nhập cùng lúc bị "thao tác quá nhanh" | `PROXY_KEY` (Vercel) và `Proxy__Key` (Render) không giống nhau |
 | Build lỗi trên Vercel | Kiểm tra **Root Directory** là `PharmaSoft/ClientApp` |
 

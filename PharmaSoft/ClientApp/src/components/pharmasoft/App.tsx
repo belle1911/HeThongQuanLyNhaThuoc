@@ -10,8 +10,9 @@ import { MedicineManagement } from './MedicineManagement'
 import { BusinessPartners } from './BusinessPartners'
 import { AuditLog } from './AuditLog'
 import { GlobalSearch } from './GlobalSearch'
+import { ErrorBoundary } from './ErrorBoundary'
 import { clearData, loadAll, onSyncError, setSession as setPersistSession, useCollection } from '@/lib/persist'
-import { api, errorMessage, getToken, setToken, setUnauthorizedHandler } from '@/lib/api'
+import { api, errorMessage, getToken, replaceToken, setToken, setUnauthorizedHandler } from '@/lib/api'
 import { SalesPOS } from './SalesPOS'
 import { InventoryManagement } from './InventoryManagement'
 import { BillingManagement } from './BillingManagement'
@@ -92,7 +93,7 @@ const paths: Record<IconName, ReactNode> = {
 }
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
-  return <svg aria-hidden="true" className="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>
+  return <svg aria-hidden="true" data-icon={name} className="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>
 }
 
 const navGroups = [
@@ -165,7 +166,8 @@ function ChangePasswordDialog({ onClose, onDone }: { onClose: () => void; onDone
     if (password !== confirmation) return setError('Mật khẩu xác nhận không khớp.')
     setSaving(true)
     try {
-      const res = await api<{ message: string }>('/auth/change-password', { body: { currentPassword: current, newPassword: password } })
+      const res = await api<{ message: string; token?: string }>('/auth/change-password', { body: { currentPassword: current, newPassword: password } })
+      replaceToken(res.token)
       onDone(res.message)
     } catch (reason) { setError(errorMessage(reason)) } finally { setSaving(false) }
   }
@@ -257,7 +259,7 @@ function ManagementApp({ user, onLogout, onUserChange }: { user: SessionUser; on
         <GlobalSearch role={user.role} menus={user.menus} onOpen={navigate} /><button className="scan-launch-button" onClick={()=>{setScanMessage('');setScanOpen(true)}} aria-label="Quét QR hoặc mã vạch"><Icon name="scan"/><span>Quét mã</span></button>
         <div className="topbar__actions">
           <div className="popover-wrap">
-            <button className="icon-button notification-button" onClick={() => { setNotificationsOpen(!notificationsOpen); setProfileOpen(false) }} aria-label="Thông báo"><Icon name="bell" />{unreadNotices.length > 0 && <span>{unreadNotices.length}</span>}</button>
+            <button className="icon-button notification-button" onClick={() => { setNotificationsOpen(!notificationsOpen); setProfileOpen(false) }} aria-label="Thông báo"><Icon name="bell" />{unreadNotices.length > 0 && <span aria-label={`${unreadNotices.length} thông báo chưa đọc`}>{unreadNotices.length > 99 ? '99+' : unreadNotices.length}</span>}</button>
             {notificationsOpen && <div className="popover notification-popover">
               <div className="popover__title"><strong>Thông báo mới</strong><span className="muted">{unreadNotices.length} chưa đọc</span></div>
               {unreadNotices.slice(0,3).map(n=><div className="notification-item" key={n.id}><i className={`dot dot--${n.tone==='red'?'red':n.tone==='green'?'green':'amber'}`} /><div><strong>{n.title}</strong><span>{n.description}</span><small>{n.date||n.time}</small></div></div>)}
@@ -287,7 +289,7 @@ function ManagementApp({ user, onLogout, onUserChange }: { user: SessionUser; on
           {showReportActions && user.menus.includes('Báo cáo – Thống kê') && <div className="page-heading__actions"><Button icon="chart" onClick={() => navigate('Báo cáo – Thống kê')}>Xem báo cáo</Button></div>}
         </div>
 
-        {active==='Hồ sơ cá nhân'?<UserProfile user={user} onUpdated={onUserChange}/>
+        <ErrorBoundary resetKey={active}>{active==='Hồ sơ cá nhân'?<UserProfile user={user} onUpdated={onUserChange}/>
         :active === 'Quản lý tài khoản' ? <AccountManagement currentUser={user} />
         : ['Cửa hàng thuốc','Giỏ hàng','Đơn hàng & Hóa đơn'].includes(active)?<CustomerStore key={active} user={user} initialView={active==='Giỏ hàng'?'cart':active==='Đơn hàng & Hóa đơn'?'orders':'store'} initialOrderId={navigationTarget?.route===active&&['order','invoice'].includes(navigationTarget.kind)?navigationTarget.record:undefined} initialProductId={['product','promotion'].includes(navigationTarget?.kind||'')?navigationTarget?.record:undefined}/>
         :active === 'Tổng quan' ? (user.role==='admin'||user.role==='manager'?<Dashboard onNavigate={navigate}/>:<RoleDashboard user={user} onNavigate={navigate}/>)
@@ -303,7 +305,7 @@ function ManagementApp({ user, onLogout, onUserChange }: { user: SessionUser; on
         : active === 'Thông báo' ? <NotificationCenter onUnreadChange={()=>{}} onNavigate={navigate} canEdit={user.role!=='customer'} />
         : active === 'Cài đặt hệ thống' ? <SystemSettings />
         : active === 'Tài liệu bàn giao' ? <DeveloperHandoff onNavigate={navigate} />
-        : <div className="empty-state"><div><Icon name="shield" /></div><strong>Bạn không có quyền truy cập trang này</strong><span>Vui lòng chọn chức năng khác trong menu.</span></div>}
+        : <div className="empty-state"><div><Icon name="shield" /></div><strong>Bạn không có quyền truy cập trang này</strong><span>Vui lòng chọn chức năng khác trong menu.</span></div>}</ErrorBoundary>
         <footer>© {new Date().getFullYear()} PHARMASOFT • Phiên bản 2.0 <span><Icon name="shield" size={14} /> Dữ liệu được bảo mật</span></footer>
       </div>
     </main>

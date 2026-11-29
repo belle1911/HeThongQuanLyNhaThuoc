@@ -14,6 +14,13 @@ export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY)
 }
 
+/** Thay token đang dùng bằng token mới (server cấp lại sau khi đổi mật khẩu / đăng xuất thiết bị khác), giữ nguyên nơi lưu. */
+export function replaceToken(token: string | undefined | null) {
+  if (!token) return
+  if (localStorage.getItem(TOKEN_KEY)) localStorage.setItem(TOKEN_KEY, token)
+  else sessionStorage.setItem(TOKEN_KEY, token)
+}
+
 export function setToken(token: string | null, remember = false) {
   localStorage.removeItem(TOKEN_KEY)
   sessionStorage.removeItem(TOKEN_KEY)

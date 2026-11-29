@@ -23,7 +23,9 @@ IDataStore store = provider.Equals("Oracle", StringComparison.OrdinalIgnoreCase)
 builder.Services.AddSingleton(store);
 builder.Services.AddSingleton<DataWriteLock>();
 builder.Services.AddSingleton<OtpSender>();
-builder.Services.AddSingleton(sp => new AuthService(dataDir, seedDir, sp.GetRequiredService<OtpSender>(), sp.GetRequiredService<ILogger<AuthService>>()));
+// Khóa ký token đăng nhập: Auth:TokenKey, nếu không có thì dùng Proxy:Key (đã đặt trên Render) để token không mất hiệu lực khi server khởi động lại
+builder.Services.AddSingleton(sp => new AuthService(dataDir, seedDir, sp.GetRequiredService<OtpSender>(), sp.GetRequiredService<ILogger<AuthService>>(),
+    builder.Configuration["Auth:TokenKey"] is { Length: > 0 } tk ? tk : builder.Configuration["Proxy:Key"]));
 builder.Services.AddSingleton<ShopService>();
 
 // Giới hạn số lần gọi API xác thực theo địa chỉ IP (chống dò mật khẩu / spam OTP)
@@ -153,7 +155,8 @@ meApi.MapPost("/logout", async (HttpContext ctx) => { await auth.LogoutAsync(Bea
     .WithSummary("Đăng xuất (hủy token hiện tại)");
 // Thân hàm có return tường minh: lambda chỉ nhận HttpContext dạng biểu thức sẽ bị hiểu là RequestDelegate (mất kết quả, không lên Swagger)
 meApi.MapPost("/logout-others", async (HttpContext ctx) => { var result = await auth.LogoutOthersAsync(Me(ctx), BearerToken(ctx.Request)); return result.ToHttp(); })
-    .WithSummary("Đăng xuất khỏi các thiết bị khác (giữ phiên hiện tại)");
+    .WithSummary("Đăng xuất khỏi các thiết bị khác (giữ phiên hiện tại)")
+    .WithDescription("Mọi token cũ của tài khoản hết hiệu lực. Phản hồi có `token` mới cho thiết bị đang dùng, client cần thay token đang lưu.");
 meApi.MapPut("/profile", async (HttpContext ctx, ProfileRequest r) => (await auth.UpdateProfileAsync(Me(ctx), r.Name, r.Phone, r.Email, r.Avatar, r.RemoveAvatar)).ToHttp())
     .WithSummary("Cập nhật hồ sơ cá nhân")
     .WithDescription("Các trường để trống giữ nguyên. `avatar`: ảnh đại diện dạng data URL (tối đa ~300KB); `removeAvatar: true` để xóa ảnh. Đổi số điện thoại sẽ mất trạng thái đã xác minh.");
@@ -163,7 +166,8 @@ meApi.MapPost("/phone/send-otp", async (HttpContext ctx, PhoneOtpRequest r) => (
 meApi.MapPost("/phone/verify", async (HttpContext ctx, OtpVerifyRequest r) => (await auth.CompletePhoneVerifyAsync(Me(ctx), r.ChallengeId, r.Code)).ToHttp())
     .WithSummary("Xác minh số điện thoại (bước 2: nhập OTP)");
 meApi.MapPost("/change-password", async (HttpContext ctx, ChangePasswordRequest r) => (await auth.ChangePasswordAsync(Me(ctx), r.CurrentPassword, r.NewPassword, BearerToken(ctx.Request))).ToHttp())
-    .WithSummary("Đổi mật khẩu (các thiết bị khác bị đăng xuất)");
+    .WithSummary("Đổi mật khẩu (các thiết bị khác bị đăng xuất)")
+    .WithDescription("Mọi token cũ của tài khoản hết hiệu lực. Phản hồi có `token` mới cho thiết bị đang dùng, client cần thay token đang lưu.");
 meApi.MapGet("/permissions", () => Results.Ok(Permissions.Matrix()))
     .WithSummary("Bảng phân quyền theo vai trò");
 

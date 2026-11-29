@@ -24,18 +24,12 @@ public class UserAccount
     public bool PhoneVerified { get; set; }
     /// <summary>Ảnh đại diện dạng data URL (đã nén ở giao diện, tối đa ~300KB).</summary>
     public string? Avatar { get; set; }
+    /// <summary>Tăng lên để thu hồi mọi token đã cấp cho tài khoản (đổi mật khẩu, khóa, đổi vai trò, đăng xuất thiết bị khác).</summary>
+    public int TokenVersion { get; set; }
 
     /// <summary>Chỉ có trong file seed/dữ liệu cũ; bị xóa ngay sau khi băm.</summary>
     [JsonPropertyName("password")]
     public string? LegacyPassword { get; set; }
-}
-
-public class SessionRecord
-{
-    public string TokenHash { get; set; } = "";
-    public string UserId { get; set; } = "";
-    public DateTime ExpiresAtUtc { get; set; }
-    public bool Remember { get; set; }
 }
 
 /// <summary>Kết quả xử lý: ok + dữ liệu trả về, hoặc mã lỗi HTTP + thông báo.</summary>
@@ -70,7 +64,8 @@ public class AuthService
     private static readonly Regex UsernameRule = new(@"^[a-zA-Z0-9._-]{4,30}$", RegexOptions.Compiled);
 
     private readonly string _usersFile;
-    private readonly string _sessionsFile;
+    private readonly string _revokedFile;
+    private readonly TokenService _tokens;
     private readonly string _seedFile;
     private readonly OtpSender _otp;
     private readonly ILogger<AuthService> _log;
@@ -78,7 +73,8 @@ public class AuthService
     private readonly object _memoryLock = new();
 
     private List<UserAccount> _users = new();
-    private Dictionary<string, SessionRecord> _sessions = new();
+    /// <summary>Mã phiên đã đăng xuất → hạn dùng của token (giữ tới khi token hết hạn).</summary>
+    private Dictionary<string, DateTime> _revoked = new();
     private readonly Dictionary<string, (int Count, DateTime? LockedUntilUtc)> _failures = new();
     private readonly Dictionary<string, OtpChallenge> _challenges = new();
     private readonly Dictionary<string, (string UserId, DateTime ExpiresAtUtc)> _resetTokens = new();
@@ -98,12 +94,13 @@ public class AuthService
         public int Attempts { get; set; }
     }
 
-    public AuthService(string dataDir, string seedDir, OtpSender otp, ILogger<AuthService> log)
+    public AuthService(string dataDir, string seedDir, OtpSender otp, ILogger<AuthService> log, string? tokenKey = null)
     {
         var privateDir = Path.Combine(dataDir, "private");
         Directory.CreateDirectory(privateDir);
         _usersFile = Path.Combine(privateDir, "users.json");
-        _sessionsFile = Path.Combine(privateDir, "sessions.json");
+        _revokedFile = Path.Combine(privateDir, "revoked.json");
+        _tokens = new TokenService(TokenService.LoadKey(tokenKey, Path.Combine(privateDir, "token.key")));
         _seedFile = Path.Combine(seedDir, "users.json");
         _otp = otp;
         _log = log;
@@ -149,15 +146,35 @@ public class AuthService
         // Xóa bản dữ liệu cũ chứa mật khẩu dạng chữ
         if (await store.GetAsync("users") != null) await store.DeleteAsync("users");
 
-        if (File.Exists(_sessionsFile))
+        if (File.Exists(_revokedFile))
         {
-            var list = JsonSerializer.Deserialize<List<SessionRecord>>(await File.ReadAllTextAsync(_sessionsFile, Encoding.UTF8), Json) ?? new();
-            _sessions = list.Where(s => s.ExpiresAtUtc > DateTime.UtcNow).ToDictionary(s => s.TokenHash);
+            var saved = JsonSerializer.Deserialize<Dictionary<string, DateTime>>(await File.ReadAllTextAsync(_revokedFile, Encoding.UTF8), Json) ?? new();
+            _revoked = saved.Where(p => p.Value > DateTime.UtcNow).ToDictionary(p => p.Key, p => p.Value);
         }
+        // Phiên lưu kiểu cũ không còn dùng (token có chữ ký không cần lưu phiên)
+        var legacySessions = Path.Combine(Path.GetDirectoryName(_usersFile)!, "sessions.json");
+        if (File.Exists(legacySessions)) File.Delete(legacySessions);
     }
 
     private async Task SaveUsersAsync() => await WriteAtomicAsync(_usersFile, JsonSerializer.Serialize(_users, Json));
-    private async Task SaveSessionsAsync() => await WriteAtomicAsync(_sessionsFile, JsonSerializer.Serialize(_sessions.Values.ToList(), Json));
+    private async Task SaveRevokedAsync()
+    {
+        Dictionary<string, DateTime> snapshot;
+        lock (_memoryLock)
+        {
+            foreach (var k in _revoked.Where(p => p.Value <= DateTime.UtcNow).Select(p => p.Key).ToList()) _revoked.Remove(k);
+            snapshot = new(_revoked);
+        }
+        await WriteAtomicAsync(_revokedFile, JsonSerializer.Serialize(snapshot, Json));
+    }
+
+    /// <summary>Cấp token mới cho tài khoản (12 giờ, hoặc 30 ngày khi ghi nhớ đăng nhập).</summary>
+    private (string Token, DateTime ExpiresAtUtc) IssueToken(UserAccount user, bool remember)
+    {
+        var expires = DateTime.UtcNow + (remember ? TimeSpan.FromDays(30) : TimeSpan.FromHours(12));
+        var token = _tokens.Issue(new TokenPayload(user.Id, user.TokenVersion, PasswordHasher.NewToken(12), new DateTimeOffset(expires).ToUnixTimeSeconds(), remember));
+        return (token, expires);
+    }
 
     private static async Task WriteAtomicAsync(string path, string content)
     {
@@ -231,14 +248,13 @@ public class AuthService
     /// <summary>Tìm tài khoản theo token (header Authorization: Bearer ...). Tài khoản bị khóa coi như chưa đăng nhập.</summary>
     public UserAccount? Authenticate(string? token)
     {
-        if (string.IsNullOrWhiteSpace(token)) return null;
-        var hash = PasswordHasher.Sha256(token);
+        var payload = _tokens.Validate(token);
+        if (payload == null) return null;
         lock (_memoryLock)
         {
-            if (!_sessions.TryGetValue(hash, out var s)) return null;
-            if (s.ExpiresAtUtc <= DateTime.UtcNow) { _sessions.Remove(hash); return null; }
-            var user = _users.FirstOrDefault(u => u.Id == s.UserId);
-            return user is { Status: "active" } ? user : null;
+            if (_revoked.ContainsKey(payload.S)) return null;
+            var user = _users.FirstOrDefault(u => u.Id == payload.U);
+            return user is { Status: "active" } && user.TokenVersion == payload.V ? user : null;
         }
     }
 
@@ -277,19 +293,10 @@ public class AuthService
             if (user.Status != "active") return AuthResult.Fail("Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.", 403);
 
             lock (_memoryLock) _failures.Remove(key);
-            var token = PasswordHasher.NewToken();
-            var session = new SessionRecord
-            {
-                TokenHash = PasswordHasher.Sha256(token),
-                UserId = user.Id,
-                Remember = remember,
-                ExpiresAtUtc = DateTime.UtcNow + (remember ? TimeSpan.FromDays(30) : TimeSpan.FromHours(12)),
-            };
-            lock (_memoryLock) _sessions[session.TokenHash] = session;
+            var (token, expiresAt) = IssueToken(user, remember);
             user.LastLoginAt = VnTime.Stamp(VnTime.Now);
             await SaveUsersAsync();
-            await SaveSessionsAsync();
-            return AuthResult.Success(new { token, expiresAt = session.ExpiresAtUtc, user = ToPublic(user) });
+            return AuthResult.Success(new { token, expiresAt, user = ToPublic(user) });
         }
         finally { _lock.Release(); }
     }
@@ -300,8 +307,11 @@ public class AuthService
         await _lock.WaitAsync();
         try
         {
-            lock (_memoryLock) _sessions.Remove(PasswordHasher.Sha256(token));
-            await SaveSessionsAsync();
+            if (_tokens.Validate(token) is { } payload)
+            {
+                lock (_memoryLock) _revoked[payload.S] = DateTimeOffset.FromUnixTimeSeconds(payload.E).UtcDateTime;
+                await SaveRevokedAsync();
+            }
         }
         finally { _lock.Release(); }
     }
@@ -311,21 +321,17 @@ public class AuthService
         await _lock.WaitAsync();
         try
         {
-            RevokeSessions(me.Id, token);
-            await SaveSessionsAsync();
-            return AuthResult.Success(new { message = "Đã đăng xuất tài khoản khỏi các thiết bị khác." });
+            RevokeSessions(me);
+            await SaveUsersAsync();
+            var (newToken, expiresAt) = IssueToken(me, _tokens.Validate(token)?.R ?? false);
+            return AuthResult.Success(new { message = "Đã đăng xuất tài khoản khỏi các thiết bị khác.", token = newToken, expiresAt });
         }
         finally { _lock.Release(); }
     }
 
-    /// <summary>Đăng xuất mọi thiết bị của một tài khoản (khi đổi mật khẩu, bị khóa...). Giữ lại phiên hiện tại nếu có.</summary>
-    private void RevokeSessions(string userId, string? keepToken = null)
-    {
-        var keep = keepToken == null ? null : PasswordHasher.Sha256(keepToken);
-        lock (_memoryLock)
-            foreach (var k in _sessions.Where(p => p.Value.UserId == userId && p.Key != keep).Select(p => p.Key).ToList())
-                _sessions.Remove(k);
-    }
+    /// <summary>Đăng xuất mọi thiết bị của tài khoản (đổi mật khẩu, bị khóa, đổi vai trò...): mọi token đã cấp hết hiệu lực.
+    /// Thiết bị đang thao tác (nếu cần giữ) được cấp token mới ngay sau đó.</summary>
+    private static void RevokeSessions(UserAccount user) => user.TokenVersion++;
 
     // ───────────────────────── Hồ sơ cá nhân ─────────────────────────
 
@@ -359,10 +365,10 @@ public class AuthService
         try
         {
             me.PasswordHash = PasswordHasher.Hash(next!);
-            RevokeSessions(me.Id, token);
+            RevokeSessions(me);
             await SaveUsersAsync();
-            await SaveSessionsAsync();
-            return AuthResult.Success(new { message = "Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất." });
+            var (newToken, expiresAt) = IssueToken(me, _tokens.Validate(token)?.R ?? false);
+            return AuthResult.Success(new { message = "Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất.", token = newToken, expiresAt });
         }
         finally { _lock.Release(); }
     }
@@ -538,10 +544,9 @@ public class AuthService
             var user = _users.FirstOrDefault(u => u.Id == entry.UserId);
             if (user == null) return AuthResult.Fail("Tài khoản không còn tồn tại.", 404);
             user.PasswordHash = PasswordHasher.Hash(password!);
-            RevokeSessions(user.Id);
+            RevokeSessions(user);
             lock (_memoryLock) _failures.Remove(user.Username.ToLowerInvariant());
             await SaveUsersAsync();
-            await SaveSessionsAsync();
             return AuthResult.Success(new { message = "Mật khẩu đã được cập nhật. Bạn có thể đăng nhập bằng mật khẩu mới." });
         }
         finally { _lock.Release(); }
@@ -606,9 +611,8 @@ public class AuthService
             if (error != null) return AuthResult.Fail(error);
             var roleChanged = user.Role != role;
             user.Name = name; user.Email = email; user.Phone = phone; user.Initials = InitialsOf(name);
-            if (roleChanged) { user.Role = role; user.Description = Roles.Descriptions[role]; RevokeSessions(user.Id); }
+            if (roleChanged) { user.Role = role; user.Description = Roles.Descriptions[role]; RevokeSessions(user); }
             await SaveUsersAsync();
-            if (roleChanged) await SaveSessionsAsync();
             return AuthResult.Success(new { user = ToPublic(user) });
         }
         finally { _lock.Release(); }
@@ -627,9 +631,8 @@ public class AuthService
             if (status == "locked" && user.Role == Roles.Admin && _users.Count(u => u.Role == Roles.Admin && u.Status == "active") <= 1)
                 return AuthResult.Fail("Hệ thống cần ít nhất một quản trị viên đang hoạt động.");
             user.Status = status;
-            if (status == "locked") RevokeSessions(user.Id);
+            if (status == "locked") RevokeSessions(user);
             await SaveUsersAsync();
-            await SaveSessionsAsync();
             return AuthResult.Success(new { user = ToPublic(user) });
         }
         finally { _lock.Release(); }
@@ -646,10 +649,9 @@ public class AuthService
             if (user == null) return AuthResult.Fail("Không tìm thấy tài khoản.", 404);
             if (!Permissions.CanManageRole(actor.Role, user.Role)) return AuthResult.Fail("Bạn không có quyền đặt lại mật khẩu tài khoản này.", 403);
             user.PasswordHash = PasswordHasher.Hash(password!);
-            RevokeSessions(user.Id);
+            RevokeSessions(user);
             lock (_memoryLock) _failures.Remove(user.Username.ToLowerInvariant());
             await SaveUsersAsync();
-            await SaveSessionsAsync();
             return AuthResult.Success(new { message = $"Đã đặt lại mật khẩu cho {user.Username}." });
         }
         finally { _lock.Release(); }

@@ -1,5 +1,5 @@
 import { currentSession, fetchAudit, persistCollection, readCollection, reload, usePersistentState } from '@/lib/persist'
-import { api, errorMessage } from '@/lib/api'
+import { api, errorMessage, replaceToken } from '@/lib/api'
 import { initialsOf } from '@/lib/today'
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Badge, Button, Icon, IconName } from './App'
@@ -16,7 +16,7 @@ export function NotificationCenter({onUnreadChange,onNavigate,canEdit=true}:{onU
   const [deleteTarget,setDeleteTarget]=useState<Notice|null>(null)
   const [toast,setToast]=useState('')
   const unread=notices.filter(n=>!n.read).length
-  useEffect(()=>onUnreadChange(unread),[unread,onUnreadChange])
+  useEffect(()=>{onUnreadChange(unread)},[unread,onUnreadChange])
   const filtered=useMemo(()=>notices.filter(n=>(view==='all'||(view==='unread'?!n.read:n.read))&&(type==='Tất cả loại'||n.type===type)&&(n.title.toLowerCase().includes(query.toLowerCase())||n.description.toLowerCase().includes(query.toLowerCase()))),[notices,view,type,query])
   function markRead(id:number){
     // Khách hàng không sửa trực tiếp collection thông báo: đánh dấu đã đọc qua API riêng
@@ -132,13 +132,13 @@ export function SystemSettings(){
   async function confirmPassword(){
     setConfirm(null)
     if(!pendingPassword.current)return
-    try{const res=await api<{message:string}>('/auth/change-password',{body:{currentPassword:pendingPassword.current.current,newPassword:pendingPassword.current.password}});setPasswordErrors({});notify(res.message)}
+    try{const res=await api<{message:string;token?:string}>('/auth/change-password',{body:{currentPassword:pendingPassword.current.current,newPassword:pendingPassword.current.password}});replaceToken(res.token);setPasswordErrors({});notify(res.message)}
     catch(reason){setPasswordErrors({current:errorMessage(reason)})}
     pendingPassword.current=null
   }
   async function logoutOthers(){
     setConfirm(null)
-    try{const res=await api<{message:string}>('/auth/logout-others',{method:'POST'});notify(res.message)}catch(reason){notify(errorMessage(reason))}
+    try{const res=await api<{message:string;token?:string}>('/auth/logout-others',{method:'POST'});replaceToken(res.token);notify(res.message)}catch(reason){notify(errorMessage(reason))}
   }
   function changePassword(e:FormEvent<HTMLFormElement>){e.preventDefault();const d=new FormData(e.currentTarget),current=String(d.get('current')),password=String(d.get('password')),confirmation=String(d.get('confirmation')),errors:Record<string,string>={};if(!current)errors.current='Vui lòng nhập mật khẩu hiện tại.';if(password.length<8||!/[A-Za-z]/.test(password)||!/\d/.test(password))errors.password='Mật khẩu mới cần ít nhất 8 ký tự, có cả chữ và số.';if(password===current&&password)errors.password='Mật khẩu mới phải khác mật khẩu hiện tại.';if(password!==confirmation)errors.confirmation='Mật khẩu xác nhận không khớp.';setPasswordErrors(errors);if(!Object.keys(errors).length){pendingPassword.current={current,password};setConfirm('security')}}
   const filteredAudit=auditRows.filter(r=>(r.user.toLowerCase().includes(auditQuery.toLowerCase())||r.record.toLowerCase().includes(auditQuery.toLowerCase())||r.id.toLowerCase().includes(auditQuery.toLowerCase()))&&(auditAction==='Tất cả thao tác'||r.action===auditAction)&&(auditUser==='Tất cả người dùng'||r.user===auditUser))
