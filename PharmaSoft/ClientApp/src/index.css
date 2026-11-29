@@ -878,3 +878,37 @@ button.popover__footer { width: 100%; border: 0; background: transparent; }
 .pos-workspace > * { min-width: 0; }
 @media (max-width: 1200px) { .pos-workspace { grid-template-columns: minmax(0, 1fr); } }
 .pos-search, .barcode-form { min-width: 0; max-width: 100%; }
+
+/* Cảnh báo cần xử lý: đặt cột rõ ràng cho từng phần (trước đây icon và số đếm chỉ đặt hàng, grid xếp chúng trước nên chữ bị dồn vào cột 25px) */
+.alert-list > button { grid-template-columns: 38px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 12px; row-gap: 6px; padding: 14px 4px; border-radius: 10px; }
+.alert-list .alert-icon { grid-column: 1; grid-row: 1 / 3; align-self: center; width: 38px; height: 38px; }
+.alert-list .alert-icon svg { width: 18px; }
+.alert-list > button > div { grid-column: 2; grid-row: 1; min-width: 0; }
+.alert-list strong { font-size: 15px; line-height: 1.35; }
+.alert-list small { font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.alert-list b { grid-column: 3; grid-row: 1 / 3; align-self: center; display: inline-grid; min-width: 34px; height: 30px; place-items: center; padding: 0 8px; border-radius: 999px; background: #f2f6f3; color: #24332b; font-size: 16px; }
+.alert-list .alert-action { grid-column: 2; grid-row: 2; font-size: 13px; }
+
+/* Hoạt động gần đây: cột thời gian và trạng thái đủ rộng cho chữ (trước 70px/85px nên "Chưa thanh toán" tràn đè mũi tên) */
+@media (min-width: 601px) { .recent-list > button { grid-template-columns: 34px minmax(150px, 1.5fr) minmax(90px, 1fr) 92px 136px 16px; } }
+.recent-list > button > .badge { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.recent-list time { white-space: nowrap; }
+
+/* Khối "chưa có dữ liệu" nằm trong danh sách dạng lưới (vd .seller-list > div) không được nhận lưới của dòng dữ liệu (trước bị dồn chữ vào cột 22px) */
+.empty-state.empty-state { display: flex; grid-template-columns: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; }
+.empty-state > span { max-width: 100%; }
+
+/* Bảng rộng hơn khung (Nhật ký hoạt động): cuộn ngang thay vì bị thẻ cắt mất cột cuối */
+.table-scroll { max-width: 100%; overflow-x: auto; }
+/* Mã vạch dài trên thẻ sản phẩm (Bán hàng): được xuống dòng thay vì bị cắt */
+.pos-product-info small { overflow-wrap: anywhere; }
+
+/* Bộ lọc Quản lý thuốc: các ô lọc xuống dòng khi không đủ chỗ (trước ô "Sắp xếp" lòi ra ngoài khung ở 768–1024px) */
+.medicine-filters { flex-wrap: wrap; row-gap: 8px; }
+.medicine-filters > * { min-width: 0; }
+/* Khung Xử lý đơn online trên màn hình hẹp: cột lưới co theo khung, dòng nhật ký được xuống dòng */
+.order-workflow { grid-template-columns: minmax(0, 1fr); }
+.order-workflow__head > div { min-width: 0; }
+.order-workflow__timeline li { flex-wrap: wrap; }
+.order-workflow__timeline li strong { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .order-workflow { margin: 0 12px 12px; padding: 12px; } .order-workflow__actions, .order-workflow__actions .button { width: 100%; } }
