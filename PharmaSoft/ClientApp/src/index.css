@@ -912,3 +912,6 @@ button.popover__footer { width: 100%; border: 0; background: transparent; }
 .order-workflow__timeline li { flex-wrap: wrap; }
 .order-workflow__timeline li strong { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .order-workflow { margin: 0 12px 12px; padding: 12px; } .order-workflow__actions, .order-workflow__actions .button { width: 100%; } }
+
+/* Bộ lọc Cửa hàng: mọi ô chọn cao bằng ô tìm kiếm (trước trên điện thoại 2 ô đầu bị dẹt còn 19px) */
+.store-search select { min-height: 35px; }
