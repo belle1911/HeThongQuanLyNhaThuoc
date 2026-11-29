@@ -1,13 +1,15 @@
-import { currentSession, fetchAudit, persistCollection, readCollection, usePersistentState } from '@/lib/persist'
+import { currentSession, fetchAudit, persistCollection, readCollection, reload, usePersistentState } from '@/lib/persist'
 import { api, errorMessage } from '@/lib/api'
 import { initialsOf } from '@/lib/today'
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Badge, Button, Icon, IconName } from './App'
 
-type Notice={id:number;type:string;title:string;description:string;time:string;date:string;read:boolean;icon:IconName;tone:string;record:string;detail:string}
+type Notice={customerId?:string;id:number;type:string;title:string;description:string;time:string;date:string;read:boolean;icon:IconName;tone:string;record:string;detail:string}
 const noticeTypes=['Tất cả loại','Đơn hàng được xác nhận','Đơn hàng đang giao','Đơn hàng mới','Hóa đơn mới','Thanh toán hoàn tất','Khuyến mãi','Thuốc sắp hết hàng','Thuốc sắp hết hạn','Thuốc đã hết hạn','Phiếu nhập mới','Phiếu xuất kho','Khách hàng mới','Cảnh báo hệ thống']
 export function NotificationCenter({onUnreadChange,onNavigate,canEdit=true}:{onUnreadChange:(count:number)=>void;onNavigate:(route:string,target?:string)=>void;canEdit?:boolean}){
-  const [notices,setNotices]=usePersistentState<Notice[]>('notices',[])
+  const [allNotices,setNotices]=usePersistentState<Notice[]>('notices',[])
+  // Nhân viên không cần xem thông báo riêng gửi cho từng khách hàng (khách chỉ nhận thông báo của mình từ server)
+  const notices=useMemo(()=>canEdit?allNotices.filter(n=>!n.customerId):allNotices,[allNotices,canEdit])
   const [view,setView]=useState<'all'|'unread'|'read'>('all')
   const [type,setType]=useState('Tất cả loại')
   const [query,setQuery]=useState('')
@@ -17,8 +19,8 @@ export function NotificationCenter({onUnreadChange,onNavigate,canEdit=true}:{onU
   useEffect(()=>onUnreadChange(unread),[unread,onUnreadChange])
   const filtered=useMemo(()=>notices.filter(n=>(view==='all'||(view==='unread'?!n.read:n.read))&&(type==='Tất cả loại'||n.type===type)&&(n.title.toLowerCase().includes(query.toLowerCase())||n.description.toLowerCase().includes(query.toLowerCase()))),[notices,view,type,query])
   function markRead(id:number){
-    // Khách hàng chỉ xem thông báo, không được sửa dữ liệu thông báo trên máy chủ
-    if(!canEdit)return
+    // Khách hàng không sửa trực tiếp collection thông báo: đánh dấu đã đọc qua API riêng
+    if(!canEdit){if(notices.some(n=>n.id===id&&!n.read))void api('/notices/read',{body:{ids:[id]}}).then(()=>reload('notices')).catch(()=>{});return}
     const updated=notices.map(n=>n.id===id?{...n,read:true}:n)
     if(notices.some(n=>n.id===id&&!n.read))onUnreadChange(Math.max(0,unread-1))
     setNotices(updated)
@@ -53,7 +55,7 @@ export function NotificationCenter({onUnreadChange,onNavigate,canEdit=true}:{onU
     <section className="card notice-center-card">
       <div className="notice-center-heading">
         <div><h2>Trung tâm thông báo</h2><p>Theo dõi cảnh báo kho, giao dịch và hoạt động hệ thống.</p></div>
-        <Button variant="secondary" icon="check" onClick={()=>{setNotices(current=>current.map(n=>({...n,read:true})));notify('Đã đánh dấu tất cả là đã đọc')}}>Đánh dấu tất cả đã đọc</Button>
+        <Button variant="secondary" icon="check" onClick={()=>{if(canEdit)setNotices(current=>current.map(n=>n.customerId?n:{...n,read:true}));else void api('/notices/read',{body:{}}).then(()=>reload('notices')).catch(()=>{});notify('Đã đánh dấu tất cả là đã đọc')}}>Đánh dấu tất cả đã đọc</Button>
       </div>
       <div className="notice-toolbar">
         <div className="notice-view-tabs">
@@ -70,7 +72,7 @@ export function NotificationCenter({onUnreadChange,onNavigate,canEdit=true}:{onU
           <div><div><strong>{notice.title}</strong>{!notice.read&&<i/>}</div><p>{notice.description}</p><small><span>{notice.type}</span> • {notice.time}</small></div>
           <div className="notice-actions">
             {!notice.read&&<button title="Đánh dấu đã đọc" onClick={e=>{e.stopPropagation();markRead(notice.id)}}><Icon name="check"/></button>}
-            <button title="Xóa thông báo" className="delete" onClick={e=>{e.stopPropagation();setDeleteTarget(notice)}}><Icon name="close"/></button>
+            <button title="Xóa thông báo" className="delete" onClick={e=>{e.stopPropagation();if(!canEdit){notify('Bạn chỉ có thể đánh dấu thông báo đã đọc');return}setDeleteTarget(notice)}}><Icon name="close"/></button>
             <Icon name="chevron"/>
           </div>
         </article>)}

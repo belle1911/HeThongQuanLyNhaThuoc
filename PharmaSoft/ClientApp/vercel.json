@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/api-docs", "destination": "/api/backend-proxy?__target=api-docs" },
+    { "source": "/api-docs/:path*", "destination": "/api/backend-proxy?__target=api-docs/:path*" },
+    { "source": "/api/:path*", "destination": "/api/backend-proxy?__target=api/:path*" }
+  ]
+}

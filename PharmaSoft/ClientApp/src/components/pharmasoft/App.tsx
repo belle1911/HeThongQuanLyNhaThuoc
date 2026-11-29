@@ -9,6 +9,7 @@ import { Dashboard } from './Dashboard'
 import { MedicineManagement } from './MedicineManagement'
 import { BusinessPartners } from './BusinessPartners'
 import { AuditLog } from './AuditLog'
+import { GlobalSearch } from './GlobalSearch'
 import { clearData, loadAll, onSyncError, setSession as setPersistSession, useCollection } from '@/lib/persist'
 import { api, errorMessage, getToken, setToken, setUnauthorizedHandler } from '@/lib/api'
 import { SalesPOS } from './SalesPOS'
@@ -117,7 +118,7 @@ const pageDescriptions: Record<string, string> = {
   'Nhật ký hoạt động': 'Lịch sử thêm, sửa, xóa dữ liệu được ghi lại trên máy chủ.',
 }
 
-type Notice = { id: number | string; title: string; description: string; time?: string; date?: string; read: boolean; tone?: string }
+type Notice = { customerId?: string; id: number | string; title: string; description: string; time?: string; date?: string; read: boolean; tone?: string }
 
 export function Button({ children, variant = 'primary', icon, onClick, type = 'button', disabled }: { children: ReactNode; variant?: 'primary' | 'secondary' | 'ghost'; icon?: IconName; onClick?: () => void; type?: 'button' | 'submit'; disabled?: boolean }) {
   return <button type={type} className={`button button--${variant}`} onClick={onClick} disabled={disabled}>{icon && <Icon name={icon} size={18} />}<span>{children}</span></button>
@@ -183,7 +184,7 @@ function ManagementApp({ user, onLogout, onUserChange }: { user: SessionUser; on
   const [navigationTarget,setNavigationTarget]=useState<{route:string;record:string;kind:'order'|'invoice'|'product'|'promotion'}|null>(null)
   const [scanOpen,setScanOpen]=useState(false)
   const [scanMessage,setScanMessage]=useState('')
-  const unreadNotices=notices.filter(n=>!n.read)
+  const unreadNotices=notices.filter(n=>!n.read&&(user.role==='customer'||!n.customerId))
 
   function showToast(title:string,text:string,error=false){setToast({title,text,error});window.setTimeout(()=>setToast(null),3500)}
   useEffect(()=>onSyncError(message=>showToast('Không lưu được thay đổi',message,true)),[])
@@ -253,7 +254,7 @@ function ManagementApp({ user, onLogout, onUserChange }: { user: SessionUser; on
     <main className="main">
       <header className="topbar">
         <button className="icon-button mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Mở menu"><Icon name="menu" /></button>
-        <div className="global-search"><Icon name="search" size={19} /><input aria-label="Tìm kiếm toàn hệ thống" placeholder="Tìm thuốc, hóa đơn, khách hàng..." /><kbd>⌘ K</kbd></div><button className="scan-launch-button" onClick={()=>{setScanMessage('');setScanOpen(true)}} aria-label="Quét QR hoặc mã vạch"><Icon name="scan"/><span>Quét mã</span></button>
+        <GlobalSearch role={user.role} menus={user.menus} onOpen={navigate} /><button className="scan-launch-button" onClick={()=>{setScanMessage('');setScanOpen(true)}} aria-label="Quét QR hoặc mã vạch"><Icon name="scan"/><span>Quét mã</span></button>
         <div className="topbar__actions">
           <div className="popover-wrap">
             <button className="icon-button notification-button" onClick={() => { setNotificationsOpen(!notificationsOpen); setProfileOpen(false) }} aria-label="Thông báo"><Icon name="bell" />{unreadNotices.length > 0 && <span>{unreadNotices.length}</span>}</button>
@@ -267,7 +268,7 @@ function ManagementApp({ user, onLogout, onUserChange }: { user: SessionUser; on
           <span className="topbar__divider" />
           <div className="popover-wrap">
             <button className="profile" onClick={() => { setProfileOpen(!profileOpen); setNotificationsOpen(false) }}>
-              <span className="avatar">{user.initials}</span><span className="profile__info"><strong>{user.name}</strong><small>{user.roleLabel}</small></span><Icon name="chevron" size={15} />
+              <span className="avatar">{user.avatar?<img src={user.avatar} alt="" style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:"inherit"}}/>:user.initials}</span><span className="profile__info"><strong>{user.name}</strong><small>{user.roleLabel}</small></span><Icon name="chevron" size={15} />
             </button>
             {profileOpen && <div className="popover profile-popover">
               <button onClick={() => {navigate('Hồ sơ cá nhân');setProfileOpen(false)}}><Icon name="users" />Hồ sơ cá nhân</button>

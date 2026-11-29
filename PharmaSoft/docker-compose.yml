@@ -9,3 +9,6 @@ services:
     volumes:
       # Giữ dữ liệu (JSON) khi build lại / khởi động lại container
       - ./pharmasoft-data:/app/data
+    environment:
+      # Khóa bí mật dùng chung với biến PROXY_KEY trên Vercel (đặt trong file .env cạnh docker-compose.yml)
+      - Proxy__Key=${PROXY_KEY:-}

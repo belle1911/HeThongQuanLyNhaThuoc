@@ -781,3 +781,33 @@ button.popover__footer { width: 100%; border: 0; background: transparent; }
 .toast--error { border-color: #f3c9c6; }
 .toast--error > span { background: #fdecea !important; color: #c0392b !important; }
 .button:disabled, .auth-submit:disabled { opacity: .6; cursor: not-allowed; }
+
+/* Quy trình xử lý đơn online (Hóa đơn) */
+.order-workflow { margin: 0 22px 14px; border: 1px solid #dfe9e3; border-radius: 12px; background: #f8fbf9; padding: 14px; display: grid; gap: 12px; }
+.order-workflow__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.order-workflow__head small { display: block; color: #7d8b83; font-size: 10px; font-weight: 700; letter-spacing: .06em; }
+.order-workflow__head strong { display: block; font-size: 15px; }
+.order-workflow__head span { color: #66746c; font-size: 12px; }
+.order-workflow__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.order-workflow__steps { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; flex-wrap: wrap; }
+.order-workflow__steps li { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: #edf2ef; color: #7d8b83; font-size: 12px; }
+.order-workflow__steps li span { display: grid; width: 16px; height: 16px; place-items: center; border-radius: 50%; background: #d6e0da; color: white; font-size: 10px; }
+.order-workflow__steps li.done { background: #e3f3ea; color: #16834a; }
+.order-workflow__steps li.done span { background: #16834a; }
+.order-workflow__steps li.current { background: #16834a; color: white; font-weight: 600; }
+.order-workflow__steps li.current span { background: white; }
+.order-workflow__timeline { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.order-workflow__timeline li { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; border-top: 1px dashed #dfe9e3; padding-top: 6px; }
+.order-workflow__timeline small { color: #7d8b83; white-space: nowrap; }
+
+/* Tìm kiếm toàn hệ thống */
+.global-search { position: relative; }
+.global-search__panel { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 60; max-height: 420px; overflow-y: auto; border: 1px solid #dfe6e2; border-radius: 12px; background: white; padding: 6px; box-shadow: 0 18px 40px #173d2724; }
+.global-search__group > small { display: block; padding: 8px 10px 4px; color: #8a9690; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.global-search__group button { display: flex; width: 100%; align-items: center; gap: 10px; border: 0; border-radius: 8px; background: transparent; padding: 7px 10px; text-align: left; cursor: pointer; }
+.global-search__group button.active { background: #eef7f2; }
+.global-search__group button > span { display: grid; width: 28px; height: 28px; flex: none; place-items: center; border-radius: 8px; background: #e7f3ec; color: #16834a; }
+.global-search__group strong { display: block; color: #1d2b23; font-size: 12px; }
+.global-search__group em { display: block; color: #7d8b83; font-size: 11px; font-style: normal; }
+.global-search__empty { display: flex; align-items: center; gap: 8px; padding: 14px; color: #7d8b83; font-size: 12px; }
+@media (max-width: 760px) { .global-search kbd { display: none; } }

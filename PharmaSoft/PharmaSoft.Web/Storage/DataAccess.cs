@@ -31,10 +31,12 @@ public static class CollectionView
         IEnumerable<JsonNode?> rows = collection switch
         {
             // Ẩn sản phẩm ngừng bán và giá nhập
-            "products" => list.Where(p => p?["listed"] is not JsonValue v || !v.TryGetValue<bool>(out var listed) || listed)
+            "products" => list.Where(p => (p?["listed"] is not JsonValue v || !v.TryGetValue<bool>(out var listed) || listed) && p?["discontinued"]?.ToString() != "true")
                               .Select(p => { var c = p!.DeepClone(); c.AsObject().Remove("purchase"); return c; }),
             "orders" => list.Where(o => o?["customerId"]?.ToString() == user.Id || (phone.Length > 0 && Digits(o?["phone"]?.ToString()) == phone)),
             "pos-customers" => list.Where(c => phone.Length > 0 && Digits(c?["phone"]?.ToString()) == phone),
+            // Thông báo riêng của khách hàng hoặc thông báo chung cho mọi người
+            "notices" => list.Where(n => n?["customerId"]?.ToString() == user.Id || n?["audience"]?.ToString() == "all"),
             _ => list,
         };
         return new JsonArray(rows.Select(r => r is JsonNode n && n.Parent != null ? n.DeepClone() : r).ToArray()).ToJsonString();

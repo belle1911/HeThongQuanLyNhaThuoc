@@ -89,17 +89,30 @@ export function RoleDashboard({user,onNavigate}:{user:SessionUser;onNavigate:(ro
 export function UserProfile({user,onUpdated}:{user:SessionUser;onUpdated:(user:SessionUser)=>void}){
   const [editing,setEditing]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(''),[saving,setSaving]=useState(false)
   const [otpOpen,setOtpOpen]=useState(false)
-  const [avatar,setAvatar]=useState<string|null>(null)
-  const [phoneVerified,setPhoneVerified]=useState(false)
+  const avatar=user.avatar||null
+  const phoneVerified=Boolean(user.phoneVerified)
   const avatarInputRef=useRef<HTMLInputElement>(null)
 
+  /** Ảnh đại diện: thu nhỏ về 256px (JPEG) rồi lưu lên máy chủ qua /api/auth/profile. */
   function handleAvatar(e:React.ChangeEvent<HTMLInputElement>){
     const file=e.target.files?.[0]
-    if(file){
-      const reader=new FileReader()
-      reader.onload=(ev)=>{if(typeof ev.target?.result==='string')setAvatar(ev.target.result)}
-      reader.readAsDataURL(file)
+    e.target.value=''
+    if(!file)return
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)){setError('Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.');return}
+    const url=URL.createObjectURL(file),image=new Image()
+    image.onload=async()=>{
+      const scale=Math.min(1,256/Math.max(image.width,image.height)),canvas=document.createElement('canvas')
+      canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale)
+      canvas.getContext('2d')?.drawImage(image,0,0,canvas.width,canvas.height)
+      URL.revokeObjectURL(url)
+      try{const res=await api<{user:SessionUser}>('/auth/profile',{method:'PUT',body:{avatar:canvas.toDataURL('image/jpeg',0.85)}});onUpdated(res.user);setMessage('Đã cập nhật ảnh đại diện.');setError('')}
+      catch(reason){setError(errorMessage(reason))}
     }
+    image.onerror=()=>{URL.revokeObjectURL(url);setError('Không đọc được ảnh này.')}
+    image.src=url
+  }
+  async function removeAvatar(){
+    try{const res=await api<{user:SessionUser}>('/auth/profile',{method:'PUT',body:{removeAvatar:true}});onUpdated(res.user);setMessage('Đã xóa ảnh đại diện.')}catch(reason){setError(errorMessage(reason))}
   }
 
   async function save(event:FormEvent<HTMLFormElement>){
@@ -120,7 +133,7 @@ export function UserProfile({user,onUpdated}:{user:SessionUser;onUpdated:(user:S
       </span>
       <div><div className="eyebrow">HỒ SƠ TÀI KHOẢN</div><h2>{user.name}</h2><p>{user.roleLabel} • {user.id}</p></div>
       <div style={{display:'flex',gap:8}}>
-        <Button variant="secondary" icon="shield" onClick={()=>setOtpOpen(true)}>{phoneVerified?'Đã xác thực OTP':'Xác thực SĐT (OTP)'}</Button>
+        {avatar&&<Button variant="secondary" icon="close" onClick={()=>void removeAvatar()}>Xóa ảnh</Button>}<Button variant="secondary" icon="shield" onClick={()=>setOtpOpen(true)}>{phoneVerified?'Xác thực lại SĐT':'Xác thực SĐT (OTP)'}</Button>
         <Button variant="secondary" icon="settings" onClick={()=>{setEditing(!editing);setError('')}}>{editing?'Đóng':'Chỉnh sửa hồ sơ'}</Button>
       </div>
     </section>
@@ -136,6 +149,6 @@ export function UserProfile({user,onUpdated}:{user:SessionUser;onUpdated:(user:S
       <div className="card"><small>ĐĂNG NHẬP GẦN NHẤT</small><strong>{user.lastLoginAt||'—'}</strong></div>
     </section>
     <section className="card profile-permission-card"><h3>Phạm vi quyền truy cập</h3><p>{user.description}</p><div>{user.menus.map(route=><span key={route}><Icon name="check"/>{route}</span>)}</div></section>
-    {otpOpen&&<OTPModal defaultPhone={user.phone} onVerified={(p)=>{setPhoneVerified(true);setOtpOpen(false);setMessage(`Đã xác thực thành công số điện thoại ${p} qua OTP!`)}} onClose={()=>setOtpOpen(false)}/>}
+    {otpOpen&&<OTPModal defaultPhone={user.phone} onVerified={(p)=>{setOtpOpen(false);setMessage(`Đã xác thực thành công số điện thoại ${p} qua OTP!`)}} onClose={()=>setOtpOpen(false)}/>}
   </div>
 }
