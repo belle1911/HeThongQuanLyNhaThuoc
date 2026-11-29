@@ -1,5 +1,7 @@
 name: Deploy VPS
 
+# Hiện backend chạy trên Render (tự deploy khi có code mới), giao diện chạy trên Vercel.
+# Workflow này chỉ deploy lên VPS khi repo đã khai báo secret VPS_HOST; chưa có VPS thì tự bỏ qua, không báo lỗi.
 on:
   push:
     branches: [main]
@@ -8,8 +10,15 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      HAS_VPS: ${{ secrets.VPS_HOST != '' }}
     steps:
+      - name: Bỏ qua vì chưa cấu hình VPS
+        if: env.HAS_VPS != 'true'
+        run: echo "Chưa khai báo secret VPS_HOST, bỏ qua bước deploy lên VPS."
+
       - name: Deploy to VPS
+        if: env.HAS_VPS == 'true'
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.VPS_HOST }}
