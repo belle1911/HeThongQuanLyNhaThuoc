@@ -21,6 +21,8 @@ public sealed class OracleDataStore : IDataStore, IDisposable
     private readonly string _usersFile;
     private readonly ILogger _log;
     private readonly SemaphoreSlim _lock = new(1, 1);
+    /// <summary>Mỗi lúc chỉ một lần chép (lúc khởi động và bộ gộp có thể cùng gọi).</summary>
+    private readonly SemaphoreSlim _resyncLock = new(1, 1);
     private readonly SyncScheduler _sync;
     private FileSystemWatcher? _usersWatcher;
     private readonly HashSet<string> _missingTables = new(StringComparer.OrdinalIgnoreCase);
@@ -191,6 +193,13 @@ public sealed class OracleDataStore : IDataStore, IDisposable
 
     /// <summary>Chép toàn bộ dữ liệu web sang các bảng quan hệ: xóa rồi chèn lại trong một transaction.</summary>
     public async Task ResyncAllAsync()
+    {
+        await _resyncLock.WaitAsync();
+        try { await ResyncCoreAsync(); }
+        finally { _resyncLock.Release(); }
+    }
+
+    private async Task ResyncCoreAsync()
     {
         var watch = Stopwatch.StartNew();
         var collections = await GetAllAsync();

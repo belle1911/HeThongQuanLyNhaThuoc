@@ -79,13 +79,20 @@ Mở Docker Desktop (đợi Running), mở thư mục PharmaSoft trong VS Code, 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\run-oracle.ps1
 ```
-(hoặc bấm đúp `run-oracle.bat`). Script tự: bật Oracle -> cấp quyền -> tạo 28 bảng + Duality View -> chạy web tại http://localhost:5080.
-Mật khẩu nằm trong `Database/.env`. Kết nối DBeaver: Host `localhost`, Port `1521`, Service name `FREEPDB1`, User `pharmasoft`.
-Dữ liệu web lưu vào `APP_DATA` (JSON) và `APP_AUDIT`, đồng thời tự đồng bộ xuống các bảng quan hệ (medicines, orders, customers, ...). Xóa trên web = xóa mềm. Lỗi đồng bộ từng dòng nằm trong bảng `SYNC_LOG`.
-Nếu có lỗi: gửi file `Database/schema-log.txt` hoặc nội dung terminal.
+(hoặc bấm đúp `run-oracle.bat`). Script tự: bật Oracle → cấp quyền → tạo 28 bảng + Duality View → chạy web tại http://localhost:5080 (lưu dữ liệu vào Oracle).
+Lần đầu cần Internet để tải image Oracle (~1 GB) và gói `Oracle.ManagedDataAccess.Core`.
+
+- **Mật khẩu, cổng:** trong `Database/.env` (tự tạo từ `.env.example`, không đưa lên GitHub). Máy đã có Oracle khác dùng cổng 1521 thì thêm `ORACLE_PORT=1522`; script tự báo khi cổng bị chiếm.
+- **DBeaver:** Host `localhost`, Port = `ORACLE_PORT` (mặc định 1521), Service name `FREEPDB1`, User `pharmasoft`.
+- **Dữ liệu nằm ở đâu:** web đọc/ghi từng nhóm dữ liệu dạng JSON gốc trong `APP_COLLECTIONS`, nhật ký trong `APP_AUDIT` và `AUDIT_LOGS`. Sau mỗi thao tác khoảng 1 giây, dữ liệu tự chép sang 26 bảng quan hệ (`MEDICINES`, `MEDICINE_BATCHES`, `ORDERS`, `ORDER_ITEMS`, `PAYMENTS`, `PURCHASE_ORDERS`, `CUSTOMERS`, `USERS`...), nên xem được bằng SQL, Duality View (`medicine_dv`, `order_dv`...) và view báo cáo (`vw_medicine_stock`, `vw_daily_revenue`...). Bảng quan hệ là bản sao để tra cứu: sửa trực tiếp trong DBeaver không làm đổi dữ liệu trên web.
+- **Dữ liệu giữ qua các lần tắt/mở** (lưu trong volume Docker). Muốn xóa sạch làm lại từ đầu: `docker compose --env-file Database/.env -f Database/docker-compose.oracle.yml down -v` rồi chạy lại script.
+- **Bản online** (Vercel + Render) vẫn lưu file JSON; chế độ Oracle dùng để chạy ở máy và demo.
+- Kiểm thử phần chép dữ liệu: `dotnet test PharmaSoft.Tests` (không cần Oracle).
+- Nếu có lỗi: gửi file `Database/schema-log.txt` hoặc nội dung terminal.
 
 ## Cấu trúc
 - `PharmaSoft.Web/` : ASP.NET Core. `wwwroot/` là giao diện đã build. API: `/api/auth`, `/api/users`, `/api/shop`, `/api/pos`, `/api/orders`, `/api/search`, `/api/notices`, `/api/mail`, `/api/data`, `/api/audit`, `/api/health` (tài liệu tại `/api-docs`).
   `Auth/` xác thực + phân quyền, `Shop/` đặt hàng, `Storage/` lưu trữ + nạp dữ liệu mẫu, `Seed/` dữ liệu mẫu.
 - `ClientApp/`      : mã nguồn giao diện (React) từ Figma. Sửa xong chạy `npm install` rồi `npm run build` (kết quả ghi vào `wwwroot`).
-- `Database/`       : schema Oracle 23ai đầy đủ (28 bảng, Duality View) để phát triển tiếp.
+- `Database/`       : schema Oracle 23ai (28 bảng, Duality View, view báo cáo) + Docker compose cho Oracle.
+- `PharmaSoft.Tests/`: kiểm thử tự động phần chép dữ liệu sang bảng quan hệ Oracle.

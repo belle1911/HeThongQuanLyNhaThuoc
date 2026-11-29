@@ -582,6 +582,7 @@ public static class RelationalMapper
                 _t["payments"].Add(NextId("payments"), id, PaymentMethod(method), total, Trunc(txn, 100), date);
         }
 
+        /// <summary>Đơn trong collection "orders": đơn online và đơn bán tại quầy qua API.</summary>
         private void OnlineOrders()
         {
             Each(Collection("orders"), o =>
@@ -598,7 +599,9 @@ public static class RelationalMapper
                     "Đã hủy" => "CANCELLED", "Đã trả hàng" or "Hoàn trả" => "RETURNED", _ => "PENDING",
                 };
                 var pay = S(o, "paymentStatus") switch { "Đã thanh toán" => "PAID", "Đã hoàn tiền" => "REFUNDED", _ => "UNPAID" };
-                AddOrder(code, "ONLINE", FindCustomer(S(o, "customerId"), S(o, "phone"), S(o, "customerName")), null,
+                // Bán tại quầy (/api/pos/checkout) cũng lưu vào "orders": có nhân viên bán, ghi chú "Bán tại quầy", khách lẻ mã KL-
+                var pos = S(o, "employee") != null || (S(o, "note") ?? "").StartsWith("Bán tại quầy") || (S(o, "customerId") ?? "").StartsWith("KL");
+                AddOrder(code, pos ? "POS" : "ONLINE", FindCustomer(S(o, "customerId"), S(o, "phone"), S(o, "customerName")), pos ? FindUserByName(S(o, "employee")) : null,
                     S(o, "promotionCode") is { } pc && _promotionByCode.TryGetValue(pc, out var promo) ? promo : null,
                     ParseDateTime(S(o, "createdAt")) ?? DateTime.Now, D(o, "subtotal") ?? 0, (D(o, "shippingFee") ?? 0) + (D(o, "surcharge") ?? 0), D(o, "total") ?? 0,
                     status, pay, Json(new { receiver = S(o, "customerName"), phone = S(o, "phone"), address = S(o, "address"), orderId = S(o, "id") }),

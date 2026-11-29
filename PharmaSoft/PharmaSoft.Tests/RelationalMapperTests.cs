@@ -8,11 +8,14 @@ namespace PharmaSoft.Tests;
 public class RelationalMapperTests
 {
     // ---------- Dữ liệu mẫu thật trong PharmaSoft.Web/Seed ----------
-    private static string SeedDir()
+    /// <summary>Thư mục Seed tính từ vị trí file test này (chạy được cả khi build ra thư mục khác với -o).</summary>
+    private static string SeedDir([System.Runtime.CompilerServices.CallerFilePath] string thisFile = "")
     {
+        var fromSource = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "PharmaSoft.Web", "Seed"));
+        if (Directory.Exists(fromSource)) return fromSource;
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "PharmaSoft.Web", "Seed"))) dir = dir.Parent;
-        return Path.Combine(dir!.FullName, "PharmaSoft.Web", "Seed");
+        return Path.Combine(dir?.FullName ?? throw new DirectoryNotFoundException("Không tìm thấy PharmaSoft.Web/Seed"), "PharmaSoft.Web", "Seed");
     }
 
     private static Dictionary<string, string> SeedCollections() =>
@@ -203,6 +206,30 @@ public class RelationalMapperTests
         var s = RelationalMapper.Map(collections, null);
         var c = Assert.Single(Rows(s, "customers"));
         Assert.Equal("F", c["gender"]);
+    }
+
+    // ---------- Bán tại quầy qua API cũng nằm trong collection "orders" ----------
+    [Fact]
+    public void Map_PosSaleInOrdersCollection_IsChannelPos()
+    {
+        var collections = new Dictionary<string, string>
+        {
+            ["products"] = """[{"id":"MED-1","name":"Thuốc A","price":10000,"purchase":7000}]""",
+            ["orders"] = """
+                [{"id":"DH261129-1","invoiceId":"HD261129-1","customerId":"KL-WALKIN","customerName":"Khách lẻ","note":"Bán tại quầy POS • Tiền mặt",
+                  "employee":"Nguyễn Minh Tuấn","createdAt":"10:00:00 29/11/2026","items":[{"productId":"MED-1","quantity":2,"unitPrice":10000}],
+                  "subtotal":20000,"discount":0,"shippingFee":0,"total":20000,"paymentMethod":"Tiền mặt","paymentStatus":"Đã thanh toán","orderStatus":"Hoàn tất"},
+                 {"id":"DH2","invoiceId":"HD2","customerId":"KH1","customerName":"Hồng","createdAt":"10:00:00 29/11/2026",
+                  "items":[{"productId":"MED-1","quantity":1,"unitPrice":10000}],"subtotal":10000,"shippingFee":30000,"total":40000,
+                  "paymentMethod":"COD","paymentStatus":"Chưa thanh toán","orderStatus":"Đã tiếp nhận"}]
+                """,
+        };
+        var users = """[{"id":"TK001","username":"admin","name":"Nguyễn Minh Tuấn","role":"admin","passwordHash":"x"}]""";
+        var orders = Rows(RelationalMapper.Map(collections, users), "orders");
+        var pos = orders.Single(o => (string)o["invoice_code"]! == "HD261129-1");
+        Assert.Equal("POS", pos["channel"]);
+        Assert.Equal(1L, Convert.ToInt64(pos["created_by"]));            // nhân viên bán = tài khoản admin
+        Assert.Equal("ONLINE", orders.Single(o => (string)o["invoice_code"]! == "HD2")["channel"]);
     }
 
     // ---------- Dữ liệu hỏng không làm sập ----------
