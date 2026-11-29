@@ -18,7 +18,8 @@
 - Mã nguồn nằm trong repo `HeThongQuanLyNhaThuoc/PharmaSoft` (xem `PharmaSoft/README.md`):
   - `PharmaSoft.Web/` — Backend ASP.NET Core (.NET 8), API `/api/auth`, `/api/users`, `/api/shop`, `/api/pos`, `/api/orders`, `/api/search`, `/api/notices`, `/api/mail`, `/api/data`, `/api/audit`, `/api/health` (tài liệu tại `/api-docs`). Dữ liệu mẫu ở `PharmaSoft.Web/Seed`.
   - `ClientApp/` — Frontend React + Vite + Tailwind CSS (thiết kế từ Figma), build ra `PharmaSoft.Web/wwwroot`.
-  - `Database/` — Oracle 23ai (28 bảng, Duality View), chạy bằng Docker.
+  - `Database/` — Oracle 23ai (28 bảng, Duality View), chạy bằng Docker. Chạy web trên Oracle ở máy: `PharmaSoft/run-oracle.ps1` (dữ liệu web lưu ở `APP_COLLECTIONS`, tự chép sang 26 bảng quan hệ). Bản online (Render) vẫn lưu file JSON.
+  - `PharmaSoft.Tests/` — test xUnit cho phần chép dữ liệu sang Oracle (`dotnet test PharmaSoft/PharmaSoft.Tests`).
 
 ## Bản deploy
 

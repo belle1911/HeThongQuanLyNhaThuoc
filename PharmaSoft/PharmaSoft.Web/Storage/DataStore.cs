@@ -154,14 +154,15 @@ public class JsonFileStore : IDataStore
     }
 }
 
+#if !ORACLE
 /// <summary>
-/// Chỗ giữ cho bản lưu Oracle. File gốc (OracleDataStore) bị thiếu trong bản tải về,
-/// nên chế độ Storage:Provider=Oracle hiện chưa dùng được.
+/// Bản build mặc định không kèm gói Oracle (để chạy nhẹ và deploy lên Render).
+/// Bản lưu Oracle thật nằm ở Storage/Oracle/OracleDataStore.cs, chỉ biên dịch khi build với -p:UseOracle=true (run-oracle.ps1 tự làm).
 /// </summary>
 public class OracleDataStore : IDataStore
 {
-    public OracleDataStore(string connectionString) =>
-        throw new NotSupportedException("OracleDataStore bị thiếu trong mã nguồn. Hãy dùng Storage:Provider=File.");
+    public OracleDataStore(string connectionString, string dataDir, ILogger log) =>
+        throw new NotSupportedException("Bản build này không kèm Oracle. Chạy bằng run-oracle.ps1, hoặc: dotnet run -p:UseOracle=true (kèm Storage__Provider=Oracle).");
 
     public string Name => "Oracle";
     public Task ResyncAllAsync() => Task.CompletedTask;
@@ -172,6 +173,7 @@ public class OracleDataStore : IDataStore
     public Task<IReadOnlyList<AuditRow>> GetAuditAsync(int limit, string? collection) => throw new NotSupportedException();
     public Task DeleteAsync(string name) => throw new NotSupportedException();
 }
+#endif
 
 /// <summary>So sánh dữ liệu cũ/mới để sinh nhật ký: thêm/sửa/xóa theo id.</summary>
 public static class AuditDiff

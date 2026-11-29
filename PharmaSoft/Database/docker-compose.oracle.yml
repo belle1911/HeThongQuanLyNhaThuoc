@@ -7,7 +7,8 @@ services:
       APP_USER: pharmasoft                            # tự tạo user trong FREEPDB1
       APP_USER_PASSWORD: "${APP_USER_PASSWORD}"       # mật khẩu user pharmasoft, đặt trong file .env
     ports:
-      - "1521:1521"
+      # Cổng trên máy lấy từ ORACLE_PORT trong file .env (mặc định 1521). Máy đã có Oracle khác chiếm 1521 thì đặt ORACLE_PORT=1522.
+      - "${ORACLE_PORT:-1521}:1521"
     volumes:
       - pharmasoft_oracle_data:/opt/oracle/oradata
     healthcheck:
