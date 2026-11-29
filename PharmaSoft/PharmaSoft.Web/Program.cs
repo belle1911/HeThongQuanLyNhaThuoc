@@ -27,12 +27,33 @@ builder.Services.AddSingleton(sp => new AuthService(dataDir, seedDir, sp.GetRequ
 builder.Services.AddSingleton<ShopService>();
 
 // Giới hạn số lần gọi API xác thực theo địa chỉ IP (chống dò mật khẩu / spam OTP)
+// Chạy sau Nginx (VPS) và/hoặc Vercel: lấy IP và giao thức gốc từ header X-Forwarded-*.
+// Cổng backend chỉ mở cho Nginx trên cùng máy (127.0.0.1:5000) nên tin header do Nginx thêm vào (1 chặng).
+builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
+    o.KnownNetworks.Clear();
+    o.KnownProxies.Clear();
+    o.ForwardLimit = 1;
+});
+var proxyKey = builder.Configuration["Proxy:Key"];
+
+/// IP người dùng: nếu request đi qua proxy Vercel có đúng khóa bí mật (Proxy:Key) thì dùng IP proxy báo lại,
+/// ngược lại dùng IP kết nối (đã xử lý X-Forwarded-For từ Nginx).
+string ClientIp(HttpContext http)
+{
+    if (!string.IsNullOrEmpty(proxyKey) && http.Request.Headers["X-PharmaSoft-Proxy-Key"].ToString() == proxyKey
+        && http.Request.Headers["X-PharmaSoft-Client-IP"].ToString() is { Length: > 0 } ip)
+        return ip;
+    return http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+}
+
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.OnRejected = async (ctx, ct) => await ctx.HttpContext.Response.WriteAsJsonAsync(new { error = "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút." }, ct);
     o.AddPolicy("auth", http => RateLimitPartition.GetFixedWindowLimiter(
-        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        ClientIp(http),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
 });
 
@@ -73,6 +94,7 @@ app.UseSwaggerUI(c =>
     c.SwaggerEndpoint("/api-docs/v1/swagger.json", "PHARMASOFT API");
     c.DocumentTitle = "PHARMASOFT API";
 });
+app.UseForwardedHeaders();
 app.UseRateLimiter();
 app.UseDefaultFiles();
 app.UseStaticFiles();

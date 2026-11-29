@@ -4,3 +4,6 @@ node_modules/
 .env
 PharmaSoft.Web/data/
 pharmasoft-data/
+ClientApp/dist/
+.vercel/
+ClientApp/.vercel/

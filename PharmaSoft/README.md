@@ -50,6 +50,9 @@ Dữ liệu mẫu nằm ở `PharmaSoft.Web/Seed/*.json`, được nạp tự đ
 Thông báo được tạo tự động khi có đơn online mới, khi thuốc xuống dưới mức tồn tối thiểu và khi đơn của khách đổi trạng thái.
 Thuốc đã có giao dịch không bị xóa hẳn mà chuyển sang **Ngừng kinh doanh** (có thể kinh doanh lại).
 
+## Deploy lên Vercel (giao diện) + VPS (backend)
+Xem hướng dẫn từng bước trong [DEPLOY_VERCEL.md](DEPLOY_VERCEL.md).
+
 ## Chạy với Oracle 23ai + Docker + DBeaver (1 lệnh)
 Mở Docker Desktop (đợi Running), mở thư mục PharmaSoft trong VS Code, vào Terminal và gõ:
 ```powershell
