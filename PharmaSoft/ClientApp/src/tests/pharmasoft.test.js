@@ -114,3 +114,29 @@ test('Invoice printing: buildInvoiceHtml produces complete printable HTML with d
 })
 
 
+
+import { paginate, pageNumbers } from '../lib/paging.ts'
+
+test('Phân trang: chia 10 dòng/trang và tính STT bắt đầu', () => {
+  const rows = Array.from({ length: 23 }, (_, i) => i)
+  const p2 = paginate(rows, 2)
+  assert.strictEqual(p2.totalPages, 3)
+  assert.strictEqual(p2.start, 10)
+  assert.deepStrictEqual(p2.items, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19])
+  assert.deepStrictEqual(paginate(rows, 3).items, [20, 21, 22])
+})
+
+test('Phân trang: trang vượt quá thì kẹp về trang cuối; rỗng thì 1 trang', () => {
+  assert.strictEqual(paginate([1, 2, 3], 5).page, 1)
+  assert.strictEqual(paginate(Array.from({ length: 15 }), 9).page, 2)
+  const e = paginate([], 1)
+  assert.strictEqual(e.totalPages, 1)
+  assert.deepStrictEqual(e.items, [])
+})
+
+test('Phân trang: rút gọn nút trang khi nhiều trang', () => {
+  assert.deepStrictEqual(pageNumbers(1, 5), [1, 2, 3, 4, 5])
+  assert.deepStrictEqual(pageNumbers(5, 12), [1, '…', 4, 5, 6, '…', 12])
+  assert.deepStrictEqual(pageNumbers(1, 12), [1, 2, '…', 12])
+  assert.deepStrictEqual(pageNumbers(12, 12), [1, '…', 11, 12])
+})
