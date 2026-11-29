@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400" font-family="'Be Vietnam Pro', 'Segoe UI', Arial, sans-serif" role="img" aria-label="Vitamin C DHG 500mg">
+  <title>Vitamin C DHG 500mg — ảnh minh họa</title>
+  <rect width="400" height="400" rx="28" fill="#fdf0e3"/>
+  <circle cx="335" cy="70" r="90" fill="#fff" opacity=".45"/>
+  <ellipse cx="205" cy="338" rx="135" ry="14" fill="#18241e" opacity=".08"/>
+  
+  <rect x="160" y="58" width="80" height="34" rx="6" fill="#b65f15"/>
+  <rect x="150" y="88" width="100" height="14" rx="4" fill="#e07b24"/>
+  <path d="M120 120 q0-18 20-18 h120 q20 0 20 18 v178 q0 18-20 18 h-120 q-20 0-20-18z" fill="#fff" stroke="#e07b24" stroke-width="2"/>
+  <rect x="120" y="150" width="160" height="128" fill="#fdf0e3"/>
+  <text x="134" y="140" font-size="13" font-weight="700" fill="#e07b24" letter-spacing="1.2">PHARMASOFT</text>
+  <text x="132" y="178" font-size="19" font-weight="700" fill="#18241e">Vitamin C</text><text x="132" y="201" font-size="19" font-weight="700" fill="#18241e">DHG 500mg</text><text x="132" y="230" font-size="15" font-weight="600" fill="#b65f15">500mg</text><text x="132" y="252" font-size="13" fill="#5f6d66">Viên nén</text>
+</svg>

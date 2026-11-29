@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400" font-family="'Be Vietnam Pro', 'Segoe UI', Arial, sans-serif" role="img" aria-label="Berocca Performance">
+  <title>Berocca Performance — ảnh minh họa</title>
+  <rect width="400" height="400" rx="28" fill="#fcf4dc"/>
+  <circle cx="335" cy="70" r="90" fill="#fff" opacity=".45"/>
+  <ellipse cx="205" cy="338" rx="135" ry="14" fill="#18241e" opacity=".08"/>
+  
+  <rect x="172" y="52" width="56" height="30" rx="5" fill="#a87b0f"/>
+  <rect x="128" y="80" width="144" height="236" rx="18" fill="#fff" stroke="#d9a21b" stroke-width="2"/>
+  <rect x="128" y="80" width="144" height="40" rx="18" fill="#d9a21b"/><rect x="128" y="104" width="144" height="16" fill="#d9a21b"/>
+  <text x="142" y="106" font-size="13" font-weight="700" fill="#fff" letter-spacing="1.2">PHARMASOFT</text>
+  <text x="142" y="152" font-size="18" font-weight="700" fill="#18241e">Berocca</text><text x="142" y="174" font-size="18" font-weight="700" fill="#18241e">Performance</text><text x="142" y="202" font-size="15" font-weight="600" fill="#a87b0f">Đa vitamin</text><text x="142" y="224" font-size="13" fill="#5f6d66">Viên sủi</text>
+  <g fill="#d9a21b" opacity=".25"><circle cx="160" cy="288" r="9"/><circle cx="184" cy="296" r="6"/><circle cx="204" cy="286" r="7"/></g>
+</svg>
