@@ -811,3 +811,22 @@ button.popover__footer { width: 100%; border: 0; background: transparent; }
 .global-search__group em { display: block; color: #7d8b83; font-size: 11px; font-style: normal; }
 .global-search__empty { display: flex; align-items: center; gap: 8px; padding: 14px; color: #7d8b83; font-size: 12px; }
 @media (max-width: 760px) { .global-search kbd { display: none; } }
+
+/* Mã khuyến mãi khi đặt hàng online */
+.checkout-promo__row { display: flex; gap: 8px; }
+.checkout-promo__row input { flex: 1; text-transform: uppercase; }
+.checkout-promo__ok { color: #16834a; font-weight: 600; }
+.checkout-promo__list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.checkout-promo__list button { display: grid; gap: 1px; max-width: 260px; border: 1px dashed #9ccdb1; border-radius: 8px; background: #f4fbf7; padding: 6px 10px; text-align: left; cursor: pointer; }
+.checkout-promo__list button.active { border-style: solid; border-color: #16834a; background: #e3f3ea; }
+.checkout-promo__list strong { color: #16834a; font-size: 12px; letter-spacing: .04em; }
+.checkout-promo__list span { color: #5f6e66; font-size: 11px; }
+.checkout-summary { display: grid; gap: 6px; margin: 4px 22px 12px; border: 1px solid #e3ebe6; border-radius: 10px; background: #fafcfb; padding: 12px 14px; font-size: 13px; }
+.checkout-summary > div { display: flex; justify-content: space-between; gap: 10px; }
+.checkout-summary span { color: #66746c; }
+.checkout-summary__total { border-top: 1px dashed #d6e0da; padding-top: 8px; }
+.checkout-summary__total strong { color: #16834a; font-size: 16px; }
+/* Chọn thuốc cho khuyến mãi "Thuốc được chọn" */
+.promotion-products { display: grid; gap: 8px; }
+.promotion-products em { color: #16834a; font-style: normal; font-weight: 600; }
+.promotion-products__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 12px; max-height: 180px; overflow-y: auto; border: 1px solid #e3ebe6; border-radius: 8px; padding: 8px 10px; }

@@ -58,6 +58,14 @@ Dữ liệu mẫu nằm ở `PharmaSoft.Web/Seed/*.json`, được nạp tự đ
 | `POST /api/mail/invoice` | Gửi hóa đơn qua email (cần cấu hình SMTP) |
 | `POST /api/auth/phone/send-otp`, `/verify` | Xác minh số điện thoại bằng OTP |
 
+### Mã giảm giá (quy tắc chung cho POS và đặt hàng online, tính trên server)
+- Đơn tối thiểu và tiền giảm tính trên **giá đã trừ giảm giá sản phẩm** (không giảm chồng trên giá gốc).
+- Phạm vi: **Toàn bộ đơn hàng**, **Danh mục <tên>**, **Thuốc được chọn** (chọn từng thuốc), **Khách hàng mới** (chưa có đơn nào).
+- Giới hạn **tổng lượt** và **số lần mỗi khách** được dùng; hủy đơn tự trả lại lượt.
+- `POST /api/promotions/check` kiểm tra trước mã cho giỏ hàng; `GET /api/promotions/available` liệt kê mã đang chạy cho khách chọn.
+- Lưu khuyến mãi sai (mã trùng, % > 100, ngày sai, chưa chọn thuốc...) bị server từ chối.
+- Mã mẫu đang chạy: `HEALTH10`, `VITAMIN20` (danh mục Vitamin), `GIAM50` (tối đa 2 lần/khách), `KHACHMOI` (khách mới), `GIAMDAU15` (Panadol, Efferalgan).
+
 Thông báo được tạo tự động khi có đơn online mới, khi thuốc xuống dưới mức tồn tối thiểu và khi đơn của khách đổi trạng thái.
 Thuốc đã có giao dịch không bị xóa hẳn mà chuyển sang **Ngừng kinh doanh** (có thể kinh doanh lại).
 

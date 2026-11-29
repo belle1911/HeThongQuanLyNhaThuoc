@@ -1,9 +1,9 @@
 import { currentActor, reload, usePersistentState } from '@/lib/persist'
 import { api, errorMessage } from '@/lib/api'
-import { FormEvent, useMemo, useRef, useState } from 'react'
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Badge, Button, Icon } from './App'
 import { printElement } from '@/lib/print'
-import { evaluatePromotion, Promotion } from '@/lib/promotions'
+import { checkPromotion, type PromotionCheck } from '@/lib/promotions'
 import { initialsOf, nowTimeVN, todayVN } from '@/lib/today'
 import { DemoOrder, DemoProduct, isExpired, useDemoCommerce } from './DemoCommerce'
 import { ProductImage } from './ProductImage'
@@ -34,7 +34,8 @@ export function SalesPOS() {
   const [promoCode, setPromoCode] = useState('')
   // Chỉ lưu mã đã áp dụng; số tiền giảm được tính lại mỗi khi giỏ hàng thay đổi
   const [appliedCode, setAppliedCode] = useState<string | null>(null)
-  const [promotions] = usePersistentState<Promotion[]>('promotions', [])
+  // Kết quả kiểm tra mã từ server (tự kiểm tra lại khi giỏ hàng hoặc khách hàng thay đổi)
+  const [promoResult, setPromoResult] = useState<PromotionCheck | null>(null)
   const [dialog, setDialog] = useState<'customer' | 'confirm' | 'success' | 'failure' | 'cancel' | null>(null)
   const [toast, setToast] = useState('')
   const [invoiceNo, setInvoiceNo] = useState('')
@@ -52,7 +53,13 @@ export function SalesPOS() {
   const filtered = useMemo(() => products.filter(p => (p.name.toLowerCase().includes(query.toLowerCase()) || p.id.toLowerCase().includes(query.toLowerCase()) || p.barcode.includes(query)) && (category === 'Tất cả' || p.category === category)), [products, query, category])
   const beforeDiscount = cart.reduce((sum, item) => sum + item.price * item.quantity, 0)
   const itemDiscount = cart.reduce((sum, item) => sum + item.price * item.quantity * item.discount / 100, 0)
-  const promoResult = appliedCode ? evaluatePromotion(promotions, appliedCode, cart.map(item => ({ price: item.price, quantity: item.quantity, category: item.category }))) : null
+  const cartKey = cart.map(item => `${item.id}:${item.quantity}`).join(',')
+  useEffect(() => {
+    if (!appliedCode || cart.length === 0) { setPromoResult(null); return }
+    let live = true
+    const timer = window.setTimeout(() => { void checkPromotion(appliedCode, cart.map(item => ({ productId: item.id, quantity: item.quantity })), customer?.id).then(r => { if (live) setPromoResult(r) }) }, 250)
+    return () => { live = false; window.clearTimeout(timer) }
+  }, [appliedCode, cartKey, customer?.id])
   const promotion = promoResult?.ok ? promoResult : null
   const promoAmount = promotion?.amount || 0
   const total = Math.max(0, beforeDiscount - itemDiscount - promoAmount)
@@ -66,7 +73,7 @@ export function SalesPOS() {
     const current = cart.find(item => item.id === product.id)
     if (current && current.quantity >= product.stock) { notify(`Tồn kho chỉ còn ${product.stock} ${product.unit}`); return }
     const image = getImage(product)
-    setCart(current ? cart.map(item => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item) : [...cart, { ...product, image, quantity: 1, discount: 0 }])
+    setCart(current ? cart.map(item => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item) : [...cart, { ...product, image, quantity: 1, discount: product.discount || 0 }])
     notify(`Đã thêm ${product.name}`)
   }
   function updateQuantity(id: string, next: number) {
@@ -80,10 +87,11 @@ export function SalesPOS() {
     if (product) addProduct(product); else notify('Không tìm thấy sản phẩm với mã vạch này')
     setBarcode(''); barcodeRef.current?.focus()
   }
-  function applyPromotion() {
+  async function applyPromotion() {
     if (!promoCode.trim()) { notify('Vui lòng nhập mã khuyến mãi'); return }
-    const result = evaluatePromotion(promotions, promoCode, cart.map(item => ({ price: item.price, quantity: item.quantity, category: item.category })))
-    if (result.ok) { setAppliedCode(result.code); notify('Áp dụng khuyến mãi thành công') }
+    if (!cart.length) { notify('Vui lòng thêm sản phẩm trước khi áp dụng mã'); return }
+    const result = await checkPromotion(promoCode, cart.map(item => ({ productId: item.id, quantity: item.quantity })), customer?.id)
+    if (result.ok) { setAppliedCode(result.code); setPromoResult(result); notify(result.message) }
     else notify(result.message)
   }
   function quickPay(value: number) { setPaid(String(value)) }
@@ -138,7 +146,7 @@ export function SalesPOS() {
         <div className="cart-column-labels"><span>SẢN PHẨM</span><span>SL</span><span>THÀNH TIỀN</span></div>
         <div className="cart-items">{cart.length === 0 ? <div className="cart-empty"><span><Icon name="cart" size={25} /></span><strong>Chưa có sản phẩm</strong><small>Tìm kiếm hoặc quét mã vạch để thêm thuốc vào đơn hàng.</small></div> : cart.map(item => <article className="cart-item" key={item.id}><div className="cart-item-main"><ProductImage className="medicine-product-image" name={item.name} image={item.image} color={item.color}/><div><strong>{item.name}</strong><small>{item.id} • {item.unit} • {money(item.price)}</small></div><button onClick={() => setCart(cart.filter(x => x.id !== item.id))}><Icon name="close" size={14} /></button></div><div className="cart-item-controls"><div className="quantity-stepper"><button onClick={() => updateQuantity(item.id, item.quantity - 1)}>−</button><input value={item.quantity} onChange={e => updateQuantity(item.id, Number(e.target.value) || 1)} /><button onClick={() => updateQuantity(item.id, item.quantity + 1)}>+</button></div><label>Giảm<select value={item.discount} onChange={e => setCart(cart.map(x => x.id === item.id ? { ...x, discount: Number(e.target.value) } : x))}><option value={0}>0%</option><option value={5}>5%</option><option value={10}>10%</option></select></label><strong>{money(item.price * item.quantity * (1 - item.discount / 100))}</strong></div></article>)}</div>
 
-        <div className="pos-promotion"><div><Icon name="percent" size={16} /><input value={promoCode} onChange={e => setPromoCode(e.target.value)} placeholder="Nhập mã khuyến mãi" /><button onClick={applyPromotion}>Áp dụng</button></div>{promotion && <span><Icon name="check" size={13} /><b>{promotion.code}</b> – {promotion.label}<button onClick={() => setAppliedCode(null)}><Icon name="close" size={12} /></button></span>}{promoResult && !promoResult.ok && <span className="field__error"><b>{promoResult.code}</b> – Chưa được giảm: {promoResult.message}<button onClick={() => setAppliedCode(null)}><Icon name="close" size={12} /></button></span>}</div>
+        <div className="pos-promotion"><div><Icon name="percent" size={16} /><input value={promoCode} onChange={e => setPromoCode(e.target.value)} placeholder="Nhập mã khuyến mãi" /><button onClick={applyPromotion}>Áp dụng</button></div>{promotion && <span><Icon name="check" size={13} /><b>{promotion.code}</b> – {promotion.label} (−{money(promotion.amount)})<button onClick={() => setAppliedCode(null)}><Icon name="close" size={12} /></button></span>}{promoResult && !promoResult.ok && <span className="field__error"><b>{promoResult.code}</b> – Chưa được giảm: {promoResult.message}<button onClick={() => setAppliedCode(null)}><Icon name="close" size={12} /></button></span>}</div>
         <div className="cart-totals"><div><span>Tổng tiền hàng</span><strong>{money(beforeDiscount)}</strong></div><div><span>Giảm giá sản phẩm</span><strong className="discount">− {money(itemDiscount)}</strong></div><div><span>Khuyến mãi</span><strong className="discount">− {money(promoAmount)}</strong></div><div className="cart-final"><span>Khách cần trả</span><strong>{money(total)}</strong></div></div>
         <div className="payment-methods"><small>PHƯƠNG THỨC THANH TOÁN</small><div>{(['Tiền mặt', 'Chuyển khoản', 'Thanh toán QR'] as PaymentMethod[]).map(method => <button key={method} className={payment === method ? 'active' : ''} onClick={() => { setPayment(method); if (method !== 'Tiền mặt') setPaid(String(total)) }}><Icon name={paymentIcon(method)} /><span>{method}</span>{payment === method && <i><Icon name="check" size={10} /></i>}</button>)}</div></div>
         {payment === 'Tiền mặt' ? <div className="cash-payment"><label><span>Tiền khách đưa</span><div><input value={paid} onChange={e => setPaid(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="0" /><b>VNĐ</b></div></label><div className="quick-cash">{[total, Math.ceil(total / 100000) * 100000, 500000, 1000000].filter((v, i, a) => v > 0 && a.indexOf(v) === i).map(v => <button key={v} onClick={() => quickPay(v)}>{v === total ? 'Đủ tiền' : `${(v / 1000).toLocaleString('vi-VN')}k`}</button>)}</div><div className="change-row"><span>Tiền thừa trả khách</span><strong>{money(change)}</strong></div></div> : <div className="digital-payment-note"><Icon name={payment === 'Thanh toán QR' ? 'grid' : 'activity'} /><div><strong>{payment === 'Thanh toán QR' ? 'Mã QR sẽ hiển thị khi xác nhận' : 'Thông tin chuyển khoản sẽ hiển thị khi xác nhận'}</strong><span>Giao dịch thanh toán đang được mô phỏng trong prototype.</span></div></div>}

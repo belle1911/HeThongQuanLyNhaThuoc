@@ -223,6 +223,17 @@ ordersApi.MapPost("/{id}/cancel", async (HttpContext ctx, string id, CancelOrder
     .WithSummary("Hủy đơn hàng (nhân viên hoặc chính khách hàng đặt đơn)")
     .WithDescription("Hoàn lại tồn sản phẩm và đúng các lô đã trừ. Không hủy được đơn đang giao hoặc đã hoàn tất.");
 
+// ───────────────────────── Khuyến mãi ─────────────────────────
+var promoApi = api.MapGroup("/promotions").WithTags("Khuyến mãi").AddEndpointFilterFactory(RequireUser);
+promoApi.MapPost("/check", async (HttpContext ctx, PromotionCheckRequest r) => (await shop.CheckPromotionAsync(Me(ctx), r)).ToHttp())
+    .WithSummary("Kiểm tra mã khuyến mãi cho giỏ hàng (không trừ lượt)")
+    .WithDescription("Trả về `ok`, `amount` (số tiền giảm), `eligibleAmount` (giá trị được áp dụng) và `message`. Quy tắc giống hệt khi thanh toán: " +
+                     "đơn tối thiểu và tiền giảm tính trên giá đã trừ giảm giá sản phẩm; phạm vi Toàn bộ đơn hàng / Danh mục <tên> / Thuốc được chọn / Khách hàng mới; " +
+                     "giới hạn tổng lượt và số lần mỗi khách (`perCustomer`). Khách hàng được kiểm tra theo chính tài khoản; nhân viên truyền `customerId` của khách POS (để trống = khách lẻ).");
+promoApi.MapGet("/available", async () => Results.Ok(await shop.AvailablePromotionsAsync()))
+    .WithSummary("Danh sách mã khuyến mãi đang hoạt động")
+    .WithDescription("Thông tin công khai (mã, tên, điều kiện, hạn dùng, số lượt còn lại) để khách hàng chọn mã khi đặt hàng.");
+
 // ───────────────────────── Thông báo ─────────────────────────
 api.MapPost("/notices/read", async (HttpContext ctx, NoticeReadRequest r) => (await shop.MarkNoticesReadAsync(Me(ctx), r.Ids)).ToHttp())
     .AddEndpointFilterFactory(RequireUser)
@@ -333,7 +344,10 @@ dataApi.MapPut("/{name}", async (HttpContext ctx, string name) =>
         // Dữ liệu trên server đã thay đổi kể từ lần tải gần nhất -> trả 409 để giao diện gộp thay đổi rồi gửi lại
         if (!string.IsNullOrEmpty(expected) && expected != current)
             return Results.Json(new { error = "Dữ liệu đã được người khác cập nhật.", version = current }, statusCode: StatusCodes.Status409Conflict);
-        var audit = AuditDiff.Compute(name, old, body, me.Name);
+        // Kiểm tra nghiệp vụ trước khi lưu (vd: khuyến mãi: mã trùng, % > 100, ngày sai...)
+    if (name == "promotions" && PromotionValidator.Validate(body) is { } promoError)
+        return Results.BadRequest(new { error = promoError });
+    var audit = AuditDiff.Compute(name, old, body, me.Name);
         await store.SaveAsync(name, body, me.Name, audit);
         return Results.Ok(new { saved = true, changes = audit.Count, version = DataVersion.Of(body) });
     }
