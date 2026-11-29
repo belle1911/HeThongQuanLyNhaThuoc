@@ -73,11 +73,14 @@ public static class Permissions
     {
         // Khách hàng chỉ nhận danh sách sản phẩm đang bán (đã ẩn giá nhập); đặt/hủy đơn qua /api/shop
         ["products"] = new(Roles.All, Roles.Staff),
-        ["categories"] = new(Roles.All, Roles.Staff),
+        // Danh mục chỉ thay đổi qua /api/categories (đổi tên cập nhật cả thuốc, không xóa danh mục còn thuốc)
+        ["categories"] = new(Roles.All, R()),
         // Khách hàng chỉ nhận đơn hàng của chính mình
         // Đơn hàng và phiếu trả hàng chỉ thay đổi qua API nghiệp vụ (/api/pos, /api/shop, /api/orders, /api/returns), không ghi đè cả collection
         ["orders"] = new(Sales.Append(Roles.Customer).ToArray(), R()),
         ["invoices"] = new(Sales, Sales),
+        // Giao dịch ngân hàng do webhook SePay ghi, nhân viên bán hàng chỉ xem để đối chiếu
+        ["bank-transactions"] = new(Sales, R()),
         ["returns"] = new(Sales, R()),
         // Khuyến mãi chỉ thay đổi qua /api/promotions (server giữ số lượt đã dùng, chặn đổi mã / xóa mã đã dùng)
         ["promotions"] = new(Sales, R()),
@@ -89,11 +92,12 @@ public static class Permissions
         ["partners-customer"] = new(Sales, Sales),
         ["partners-employee"] = new(Bosses, Bosses),
         ["partners-supplier"] = new(Stock, Stock),
-        ["inventory-stock"] = new(Stock.Append(Roles.Pharmacist).ToArray(), Stock),
-        ["inventory-receipts"] = new(Stock, Stock),
-        ["inventory-issues"] = new(Stock, Stock),
-        ["inventory-transfers"] = new(Stock, Stock),
-        ["inventory-stocktakes"] = new(Stock, Stock),
+        // Tồn theo lô và chứng từ kho chỉ thay đổi qua /api/inventory (server kiểm tra rồi mới đổi tồn)
+        ["inventory-stock"] = new(Stock.Append(Roles.Pharmacist).ToArray(), R()),
+        ["inventory-receipts"] = new(Stock, R()),
+        ["inventory-issues"] = new(Stock, R()),
+        ["inventory-transfers"] = new(Stock, R()),
+        ["inventory-stocktakes"] = new(Stock, R()),
         ["settings"] = new(Roles.All, Bosses),
         // Dữ liệu tra cứu cho chatbot và danh sách dược sĩ tư vấn (collection giữ tên "doctors" để khớp dữ liệu cũ và bảng Oracle)
         ["chatbot-medicines"] = new(Roles.All, Sales),

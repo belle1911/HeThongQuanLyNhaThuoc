@@ -9,6 +9,14 @@ using PharmaSoft.Web.Data;
 using PharmaSoft.Web.Shop;
 
 var builder = WebApplication.CreateBuilder(args);
+// Cấu hình riêng trên máy (không đưa lên GitHub): tài khoản nhận tiền, mật khẩu SMTP...
+// Biến môi trường (vd Payment__AccountNo trên Render) và tham số dòng lệnh vẫn được ưu tiên hơn file này.
+{
+    var sources = builder.Configuration.Sources;
+    var lastAppSettings = sources.Select((s, i) => (s, i)).Where(x => x.s is Microsoft.Extensions.Configuration.FileConfigurationSource f && f.Path?.StartsWith("appsettings") == true)
+        .Select(x => x.i).DefaultIfEmpty(-1).Max();
+    sources.Insert(lastAppSettings + 1, new Microsoft.Extensions.Configuration.Json.JsonConfigurationSource { Path = "appsettings.Local.json", Optional = true, ReloadOnChange = true });
+}
 
 // Chọn nơi lưu dữ liệu: "File" (mặc định, chạy ngay) hoặc "Oracle" (khi Docker/Oracle đã sẵn sàng)
 var dataDir = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Storage:DataDir"] ?? "data");
@@ -230,6 +238,50 @@ ordersApi.MapPost("/{id}/cancel", async (HttpContext ctx, string id, CancelOrder
     .WithDescription("Hoàn lại tồn sản phẩm và đúng các lô đã trừ. Không hủy được đơn đang giao hoặc đã hoàn tất. " +
                      "Đơn chuyển khoản đã xác nhận nhận tiền thì chuyển sang `Chờ hoàn tiền`, nhân viên xác nhận bằng `action: confirm-refund`.");
 
+// ───────────────────────── Danh mục thuốc ─────────────────────────
+var catalogRoles = new[] { Roles.Admin, Roles.Pharmacist, Roles.Warehouse };
+var categoriesApi = api.MapGroup("/categories").WithTags("Danh mục thuốc").AddEndpointFilterFactory(RequireUser);
+categoriesApi.MapPost("/", async (HttpContext ctx, CategorySaveRequest r) =>
+{
+    if (!catalogRoles.Contains(Me(ctx).Role)) return Forbidden("Bạn không có quyền sửa danh mục thuốc.");
+    return (await shop.SaveCategoryAsync(Me(ctx), r)).ToHttp();
+})
+    .WithSummary("Thêm / sửa danh mục thuốc")
+    .WithDescription("`id` trống = thêm mới (mã DMxxx tự tăng, không trùng). Tên bắt buộc, không trùng. Đổi tên thì cập nhật danh mục của các thuốc và khuyến mãi `Danh mục <tên>`.");
+categoriesApi.MapDelete("/{id}", async (HttpContext ctx, string id) =>
+{
+    if (!catalogRoles.Contains(Me(ctx).Role)) return Forbidden("Bạn không có quyền xóa danh mục thuốc.");
+    return (await shop.DeleteCategoryAsync(Me(ctx), id)).ToHttp();
+})
+    .WithSummary("Xóa danh mục thuốc")
+    .WithDescription("Chỉ xóa được danh mục không còn thuốc nào.");
+
+// ───────────────────────── Chứng từ kho ─────────────────────────
+var stockRoles = new[] { Roles.Admin, Roles.Warehouse };
+var inventoryApi = api.MapGroup("/inventory").WithTags("Kho").AddEndpointFilterFactory(RequireUser);
+inventoryApi.MapPost("/{type}", async (HttpContext ctx, string type, InventoryDocRequest r) =>
+{
+    if (!stockRoles.Contains(Me(ctx).Role)) return Forbidden("Chỉ nhân viên kho và quản trị viên được lập chứng từ kho.");
+    return (await shop.SaveInventoryDocAsync(Me(ctx), type, r)).ToHttp();
+})
+    .WithSummary("Tạo / sửa chứng từ kho (chưa duyệt)")
+    .WithDescription("`type`: `receipts` (nhập) | `issues` (xuất) | `transfers` (điều chuyển) | `stocktakes` (kiểm kê). Body `{ document: {...} }`, có `id` thì sửa chứng từ chưa xử lý. " +
+                     "Nhập: `productId`/`medicine`, `supplier`, `batch` (số lô mới hoặc lô sẵn có cùng thuốc, cùng hạn), `warehouse`, `manufactured`, `expiry` (chưa hết hạn, sau ngày sản xuất), `price` ≥ 0, `quantity` ≥ 1. " +
+                     "Xuất: `batch` + `warehouse`, `reason`, `quantity` ≤ tồn lô. Điều chuyển: `source` ≠ `destination`. Kiểm kê: `warehouse`, `actual` (số thực tế).");
+inventoryApi.MapPost("/{type}/{id}/approve", async (HttpContext ctx, string type, string id) =>
+{
+    if (!stockRoles.Contains(Me(ctx).Role)) return Forbidden("Chỉ nhân viên kho và quản trị viên được duyệt chứng từ kho.");
+    return (await shop.ApproveInventoryDocAsync(Me(ctx), type, id)).ToHttp();
+})
+    .WithSummary("Duyệt chứng từ kho")
+    .WithDescription("Kiểm tra lại với tồn hiện tại rồi đổi tồn theo đúng lô (số lô + kho); sau đó tồn bán được, hạn dùng, trạng thái của sản phẩm tính lại theo các lô còn hạn.");
+inventoryApi.MapPost("/{type}/{id}/cancel", async (HttpContext ctx, string type, string id) =>
+{
+    if (!stockRoles.Contains(Me(ctx).Role)) return Forbidden("Chỉ nhân viên kho và quản trị viên được hủy chứng từ kho.");
+    return (await shop.CancelInventoryDocAsync(Me(ctx), type, id)).ToHttp();
+})
+    .WithSummary("Hủy chứng từ kho chưa duyệt");
+
 // ───────────────────────── Trả hàng ─────────────────────────
 var returnsApi = api.MapGroup("/returns").WithTags("Trả hàng").AddEndpointFilterFactory(RequireUser);
 returnsApi.MapPost("/", async (HttpContext ctx, ReturnCreateRequest r) =>
@@ -295,6 +347,79 @@ promoApi.MapDelete("/{code}", async (HttpContext ctx, string code) =>
 })
     .WithSummary("Xóa chương trình khuyến mãi")
     .WithDescription("Chỉ xóa được mã chưa có lượt dùng và chưa có đơn hàng nào áp dụng; mã đã dùng thì tạm dừng thay vì xóa.");
+
+// ───────────────────────── Thanh toán chuyển khoản (VietQR) ─────────────────────────
+api.MapGet("/payment/transfer", async (HttpContext ctx, IConfiguration cfg, string? orderId, double? amount, string? content) =>
+{
+    var me = Me(ctx);
+    var pay = PaymentOptions.From(cfg);
+    if (!pay.Configured) return Results.Ok(new { configured = false, message = "Nhà thuốc chưa cấu hình tài khoản nhận chuyển khoản (mục Payment trong cấu hình)." });
+    double total; string note; string? paymentStatus = null;
+    if (!string.IsNullOrWhiteSpace(orderId))
+    {
+        // Đơn online: số tiền và nội dung lấy từ chính đơn hàng trên server
+        var orders = System.Text.Json.Nodes.JsonNode.Parse(await store.GetAsync("orders") ?? "[]") as System.Text.Json.Nodes.JsonArray ?? new();
+        var order = orders.FirstOrDefault(o => ShopService.Str(o, "id") == orderId || ShopService.Str(o, "invoiceId") == orderId);
+        if (order == null) return Results.NotFound(new { error = "Không tìm thấy đơn hàng." });
+        if (me.Role == Roles.Customer && ShopService.Str(order, "customerId") != me.Id) return Forbidden("Đây không phải đơn hàng của bạn.");
+        if (me.Role != Roles.Customer && !salesRoles.Contains(me.Role)) return Forbidden("Bạn không có quyền xem thanh toán của đơn này.");
+        total = ShopService.Num(order, "total"); note = ShopService.Str(order, "id"); paymentStatus = ShopService.Str(order, "paymentStatus");
+    }
+    else
+    {
+        // Quầy POS: dược sĩ tạo mã trước khi xuất hóa đơn
+        if (!salesRoles.Contains(me.Role)) return Forbidden("Chỉ dược sĩ và quản trị viên được tạo mã thanh toán tại quầy.");
+        if (amount is not > 0) return Results.BadRequest(new { error = "Số tiền phải lớn hơn 0." });
+        total = Math.Round(amount.Value); note = content ?? "";
+    }
+    var bin = VietQr.BinOf(pay.BankId)!;
+    var cleanNote = VietQr.CleanContent(note);
+    return Results.Ok(new
+    {
+        configured = true, bankId = pay.BankId, bankName = VietQr.BankNameOf(pay.BankId), accountNo = pay.AccountNo, accountName = pay.AccountName,
+        amount = total, content = cleanNote, paymentStatus, payload = VietQr.Payload(bin, pay.AccountNo, total, cleanNote),
+        // Có webhook ngân hàng (SePay) thì hệ thống tự xác nhận khi tiền về
+        autoConfirm = !string.IsNullOrWhiteSpace(cfg["Payment:WebhookKey"]),
+    });
+})
+    .AddEndpointFilterFactory(RequireUser)
+    .WithTags("Thanh toán")
+    .WithSummary("Thông tin chuyển khoản và chuỗi mã VietQR")
+    .WithDescription("Đơn online: `orderId` (khách hàng chỉ xem đơn của mình) — số tiền = tổng đơn, nội dung = mã đơn. " +
+                     "Tại quầy (dược sĩ / quản trị viên): `amount` + `content` (mã tham chiếu). Trả về ngân hàng, số tài khoản, tên chủ tài khoản và `payload` " +
+                     "theo chuẩn VietQR (EMVCo) để giao diện vẽ mã QR; mọi app ngân hàng quét được. Tài khoản nhận tiền đặt ở cấu hình `Payment:BankId`, `Payment:AccountNo`, `Payment:AccountName`.");
+
+// Webhook SePay: ngân hàng báo tiền về → tự xác nhận thanh toán. Xác thực bằng header "Authorization: Apikey <Payment:WebhookKey>".
+api.MapPost("/payment/webhook/sepay", async (HttpContext ctx, IConfiguration cfg) =>
+{
+    var key = cfg["Payment:WebhookKey"]?.Trim();
+    if (string.IsNullOrEmpty(key)) return Results.Json(new { success = false, error = "Chưa cấu hình Payment:WebhookKey." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    var auth = ctx.Request.Headers.Authorization.ToString().Trim();
+    var given = auth.StartsWith("Apikey ", StringComparison.OrdinalIgnoreCase) ? auth[7..].Trim() : auth;
+    if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(key)))
+        return Results.Json(new { success = false, error = "Sai khóa webhook." }, statusCode: StatusCodes.Status401Unauthorized);
+    System.Text.Json.Nodes.JsonNode? body;
+    try { body = await System.Text.Json.Nodes.JsonNode.ParseAsync(ctx.Request.Body); }
+    catch (JsonException) { return Results.BadRequest(new { success = false, error = "Dữ liệu không phải JSON." }); }
+    var tx = new BankTransfer(ShopService.Str(body, "id"), ShopService.Str(body, "gateway"), ShopService.Str(body, "accountNumber"),
+        ShopService.Str(body, "content") is { Length: > 0 } c ? c : ShopService.Str(body, "description"), ShopService.Str(body, "transferType"),
+        ShopService.Num(body, "transferAmount"), ShopService.Str(body, "referenceCode"), ShopService.Str(body, "transactionDate"));
+    return Results.Ok(await shop.ReceiveBankTransferAsync(tx, PaymentOptions.From(cfg).AccountNo));
+})
+    .WithTags("Thanh toán")
+    .WithSummary("Webhook SePay: nhận thông báo tiền về tài khoản")
+    .WithDescription("SePay gọi khi tài khoản nhận tiền, header `Authorization: Apikey <khóa>` (cấu hình `Payment:WebhookKey`). " +
+                     "Body theo SePay: `id`, `gateway`, `accountNumber`, `content`, `transferType` (in/out), `transferAmount`, `referenceCode`, `transactionDate`. " +
+                     "Nội dung chứa mã đơn online (DH...) và đủ tiền → đơn chuyển `Đã thanh toán`; chứa mã quầy (PS...) → màn hình bán hàng tự hoàn tất. Giao dịch gửi lại (trùng `id`) được bỏ qua.");
+api.MapGet("/payment/received", async (HttpContext ctx, string? reference, double? amount) =>
+{
+    if (!salesRoles.Contains(Me(ctx).Role)) return Forbidden("Chỉ dược sĩ và quản trị viên.");
+    return Results.Ok(await shop.PosTransferStatusAsync(reference ?? "", amount ?? 0));
+})
+    .AddEndpointFilterFactory(RequireUser)
+    .WithTags("Thanh toán")
+    .WithSummary("Tại quầy: kiểm tra đã nhận chuyển khoản cho mã tham chiếu chưa")
+    .WithDescription("`reference`: mã PS... in trên mã QR, `amount`: số tiền cần thu. Trả `received` (tổng đã nhận) và `enough`.");
 
 // ───────────────────────── Chat dược sĩ ─────────────────────────
 api.MapPost("/chat/messages", async (HttpContext ctx, ChatSendRequest r) => (await shop.SendChatAsync(Me(ctx), r)).ToHttp())
@@ -415,6 +540,14 @@ dataApi.MapPut("/{name}", async (HttpContext ctx, string name) =>
         // Dữ liệu trên server đã thay đổi kể từ lần tải gần nhất -> trả 409 để giao diện gộp thay đổi rồi gửi lại
         if (!string.IsNullOrEmpty(expected) && expected != current)
             return Results.Json(new { error = "Dữ liệu đã được người khác cập nhật.", version = current }, statusCode: StatusCodes.Status409Conflict);
+        // Thuốc: kiểm tra dữ liệu, giữ tồn / hạn dùng do server tính theo lô, chặn xóa / đổi mã thuốc đã có giao dịch
+        if (name == "products")
+        {
+            var (productError, normalized) = CatalogGuard.ApplyProducts(old, body, await store.GetAsync("inventory-stock"), await store.GetAsync("orders"),
+                await store.GetAsync("invoices"), await store.GetAsync("returns"), await store.GetAsync("categories"));
+            if (productError != null) return Results.BadRequest(new { error = productError });
+            body = normalized;
+        }
         var audit = AuditDiff.Compute(name, old, body, me.Name);
         await store.SaveAsync(name, body, me.Name, audit);
         return Results.Ok(new { saved = true, changes = audit.Count, version = DataVersion.Of(body) });

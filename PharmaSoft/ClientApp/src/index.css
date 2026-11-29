@@ -938,3 +938,32 @@ table th:first-child:has(+ th) { white-space: nowrap; }
 .product-image:has(> img) { overflow: hidden; }
 /* Danh sách chờ chat dược sĩ: dòng "Không có khách..." bị .doctor-queue p ghi đè lề */
 .doctor-queue .queue-history-label { margin: 18px 13px 5px; }
+
+/* Khung chuyển khoản VietQR (TransferQR) */
+.transfer-qr { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 14px 22px 8px; border: 1px solid #d8e9df; border-radius: 12px; background: #f6fbf8; padding: 14px; }
+.transfer-qr--empty { gap: 8px; color: #856a38; background: #fff7e8; border-color: #f1e2c4; font-size: 13px; }
+.transfer-qr__left { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.transfer-qr__code { background: white; border-radius: 8px; padding: 4px; box-sizing: content-box; }
+.transfer-qr__code svg { display: block; width: 100%; height: 100%; }
+.transfer-qr__left small { color: #5f6d66; font-size: 12px; }
+.transfer-qr__info { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.transfer-qr__bank small { display: block; color: #5f6d66; font-size: 12px; letter-spacing: .5px; }
+.transfer-qr__bank strong { color: #16834a; font-size: 14px; }
+.transfer-qr__row { display: flex; align-items: center; gap: 8px; border-top: 1px solid #e3eee8; padding-top: 6px; font-size: 13px; }
+.transfer-qr__row > span { width: 92px; flex: none; color: #5f6d66; }
+.transfer-qr__row > strong, .transfer-qr__row > b { flex: 1; min-width: 0; overflow-wrap: anywhere; color: #1d2b23; }
+.transfer-qr__row > strong { font-size: 15px; letter-spacing: .3px; }
+.transfer-qr__row > button { flex: none; border: 1px solid #cfe3d7; border-radius: 6px; background: white; color: #16834a; font-size: 12px; padding: 3px 8px; cursor: pointer; }
+.transfer-qr__info p { margin: 4px 0 0; color: #5f6d66; font-size: 12px; }
+/* Popup thanh toán chuyển khoản sau khi đặt hàng */
+.payment-popup { width: min(620px, 100%); }
+.payment-popup .transfer-qr { margin: 16px 24px 6px; }
+.payment-popup__waiting { display: flex; align-items: center; gap: 10px; margin: 8px 24px 0; color: #5f6d66; font-size: 13px; }
+.payment-popup__spinner { width: 16px; height: 16px; flex: none; border: 2px solid #cfe3d7; border-top-color: #16834a; border-radius: 50%; animation: payment-spin .9s linear infinite; }
+@keyframes payment-spin { to { transform: rotate(360deg); } }
+.payment-popup__done { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 26px 24px 6px; text-align: center; }
+.payment-popup__done > span { display: grid; width: 64px; height: 64px; place-items: center; border-radius: 50%; background: #e3f4ea; color: #16834a; }
+.payment-popup__done strong { font-size: 18px; color: #16834a; }
+.payment-popup__done p { margin: 0; color: #5f6d66; font-size: 14px; max-width: 420px; }
+.payment-popup__footer { padding: 16px 24px 18px; }
+.transfer-qr__paid { display: flex; align-items: center; gap: 8px; margin: 10px 22px 4px; border-radius: 8px; background: #e3f4ea; padding: 10px 12px; color: #16834a; font-size: 13px; font-weight: 600; }

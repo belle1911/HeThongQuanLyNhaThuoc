@@ -7,3 +7,4 @@ pharmasoft-data/
 ClientApp/
 Database/.env
 .git
+PharmaSoft.Web/appsettings.Local.json

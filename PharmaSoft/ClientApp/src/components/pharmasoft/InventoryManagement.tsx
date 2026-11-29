@@ -1,9 +1,9 @@
-import { usePersistentState } from '@/lib/persist'
+import { reload, useCollection } from '@/lib/persist'
+import { api, errorMessage } from '@/lib/api'
 import { FormEvent, useMemo, useState } from 'react'
 import { Badge, Button, Icon, IconName } from './App'
 import { isExpired, parseVnDate, useDemoCommerce } from './DemoCommerce'
-import { currentActor } from '@/lib/persist'
-import { nextDocumentCode, nowTimeVN, todayVN } from '@/lib/today'
+import { nowTimeVN, todayVN } from '@/lib/today'
 import { exportToExcel, INVENTORY_DOC_COLUMNS, STOCK_COLUMNS } from '@/lib/excel'
 import { Pagination, usePagination } from './Pagination'
 
@@ -25,19 +25,6 @@ type Stock={id:string;name:string;batch:string;warehouse:string;quantity:number;
 type Receipt={id:string;supplier:string;employee:string;date:string;medicine:string;batch:string;manufactured:string;expiry:string;quantity:number;price:number;status:string}
 type Issue={id:string;reason:string;employee:string;date:string;medicine:string;batch:string;quantity:number;status:string}
 type Transfer={id:string;source:string;destination:string;medicine:string;batch:string;quantity:number;date:string;status:string}
-/** Tổng số lượng còn hạn của một thuốc (bằng tồn bán hàng của sản phẩm). */
-function sellable(stock:Stock[],medicine:string){return stock.filter(s=>s.name===medicine&&!isExpired(s.expiry)).reduce((sum,s)=>sum+s.quantity,0)}
-/** Duyệt kiểm kê: tổng các lô của thuốc trong kho bằng số thực tế. Thiếu thì trừ lô hết hạn sớm nhất trước, thừa thì cộng vào lô hết hạn muộn nhất. */
-function applyStocktake(stock:Stock[],medicine:string,warehouse:string,actual:number):Stock[]{
-  const time=(s:Stock)=>parseVnDate(s.expiry)?.getTime()??Number.MAX_SAFE_INTEGER
-  const lots=stock.filter(s=>s.name===medicine&&s.warehouse===warehouse).sort((a,b)=>time(a)-time(b))
-  if(!lots.length)return stock
-  let diff=actual-lots.reduce((sum,s)=>sum+s.quantity,0)
-  const next=new Map<Stock,number>()
-  if(diff>0)next.set(lots[lots.length-1],lots[lots.length-1].quantity+diff)
-  else for(const lot of lots){if(diff>=0)break;const take=Math.min(lot.quantity,-diff);next.set(lot,lot.quantity-take);diff+=take}
-  return stock.map(s=>next.has(s)?{...s,quantity:next.get(s)!}:s)
-}
 type Stocktake={id:string;warehouse:string;date:string;employee:string;medicine:string;system:number;actual:number;price:number;reason:string;status:string}
 
 const money=(value:number)=>`${Math.round(value).toLocaleString('vi-VN')} VNĐ`
@@ -48,11 +35,11 @@ const tabs:{id:Tab;label:string;icon:IconName}[]=[
 export function InventoryManagement({initialTab}:{initialTab:Tab}){
   const [tab,setTab]=useState<Tab>(initialTab)
   const commerce=useDemoCommerce()
-  const [stock,setStock]=usePersistentState<Stock[]>('inventory-stock',[])
-  const [receipts,setReceipts]=usePersistentState<Receipt[]>('inventory-receipts',[])
-  const [issues,setIssues]=usePersistentState<Issue[]>('inventory-issues',[])
-  const [transfers,setTransfers]=usePersistentState<Transfer[]>('inventory-transfers',[])
-  const [stocktakes,setStocktakes]=usePersistentState<Stocktake[]>('inventory-stocktakes',[])
+  const stock=useCollection<Stock[]>('inventory-stock',[])
+  const receipts=useCollection<Receipt[]>('inventory-receipts',[])
+  const issues=useCollection<Issue[]>('inventory-issues',[])
+  const transfers=useCollection<Transfer[]>('inventory-transfers',[])
+  const stocktakes=useCollection<Stocktake[]>('inventory-stocktakes',[])
   const [query,setQuery]=useState('')
   const [statusFilter,setStatusFilter]=useState('Tất cả trạng thái')
   const [warehouse,setWarehouse]=useState('Tất cả kho')
@@ -66,26 +53,36 @@ export function InventoryManagement({initialTab}:{initialTab:Tab}){
   const currentRows=(tab==='receipts'?receipts:tab==='issues'?issues:tab==='transfers'?transfers:stocktakes).filter(row=>(row.id.toLowerCase().includes(query.toLowerCase())||('medicine'in row&&row.medicine.toLowerCase().includes(query.toLowerCase())))&&(statusFilter==='Tất cả trạng thái'||row.status===statusFilter))
   // Hạn dùng tính theo ngày thực tế thay vì trạng thái lưu sẵn
   const expiringStock=stock.filter(s=>expiryFilter==='Đã hết hạn'?isExpired(s.expiry):expiryFilter==='Sắp hết hạn'?isNearExpiry(s,90):isExpired(s.expiry)||isNearExpiry(s,90))
-  const employee=currentActor()
-  function createRecord(e:FormEvent<HTMLFormElement>){
-    e.preventDefault();const d=new FormData(e.currentTarget);const get=(k:string)=>String(d.get(k)||'');const qty=Number(get('quantity'));const price=Number(get('price'))
-    // Mã phiếu tự tăng theo ngày hiện tại; người lập là tài khoản đang đăng nhập
-    if(tab==='receipts'){const record:Receipt={id:get('id')||nextDocumentCode('PN',receipts.map(r=>r.id)),supplier:get('supplier'),employee:editing&&selected&&'employee'in selected?selected.employee:employee,date:get('date')||todayVN(),medicine:get('medicine'),batch:get('batch'),manufactured:get('manufactured'),expiry:get('expiry'),quantity:qty,price,status:'Bản nháp'};setReceipts(editing&&selected?receipts.map(r=>r.id===selected.id?record:r):[record,...receipts])}
-    if(tab==='issues'){const record:Issue={id:get('id')||nextDocumentCode('PX',issues.map(r=>r.id)),reason:get('reason'),employee:editing&&selected&&'employee'in selected?selected.employee:employee,date:get('date')||todayVN(),medicine:get('medicine'),batch:get('batch'),quantity:qty,status:'Bản nháp'};setIssues(editing&&selected?issues.map(r=>r.id===selected.id?record:r):[record,...issues])}
-    if(tab==='transfers'){const record:Transfer={id:get('id')||nextDocumentCode('DC',transfers.map(r=>r.id),3),source:get('source'),destination:get('destination'),medicine:get('medicine'),batch:get('batch'),quantity:qty,date:get('date')||todayVN(),status:'Chờ xác nhận'};setTransfers([record,...transfers])}
-    if(tab==='stocktakes'){const lots=stock.filter(s=>s.name===get('medicine')&&s.warehouse===get('warehouse'));const target=lots[0]||stock.find(s=>s.name===get('medicine'));const record:Stocktake={id:get('id')||nextDocumentCode('KK',stocktakes.map(r=>r.id),3),warehouse:get('warehouse'),date:get('date')||todayVN(),employee,medicine:get('medicine'),system:lots.reduce((sum,l)=>sum+l.quantity,0),actual:qty,price:target?.price||0,reason:get('reason'),status:'Chờ duyệt'};setStocktakes([record,...stocktakes])}
-    setDialog(null);notify(editing?'Đã cập nhật chứng từ':'Đã tạo chứng từ mới')
+  const [formError,setFormError]=useState('')
+  const [busy,setBusy]=useState(false)
+  const DOC_TYPE:Record<string,string>={receipts:'receipts',issues:'issues',transfers:'transfers',stocktakes:'stocktakes'}
+  /** Tải lại tồn và chứng từ sau khi server xử lý. */
+  const refresh=()=>reload('inventory-stock','inventory-receipts','inventory-issues','inventory-transfers','inventory-stocktakes','products')
+  /** Lưu chứng từ qua server (/api/inventory/{type}); lỗi thì giữ form để sửa. */
+  async function createRecord(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();if(busy)return
+    const d=new FormData(e.currentTarget);const get=(k:string)=>String(d.get(k)||'').trim()
+    const product=commerce.products.find(p=>p.id===get('productId'))
+    const [batch,lotWarehouse]=get('lot').split('|')
+    const base={id:get('id')||undefined,date:get('date'),productId:get('productId'),medicine:product?.name||''}
+    const doc=tab==='receipts'?{...base,supplier:get('supplier'),warehouse:get('warehouse'),batch:get('batch'),manufactured:get('manufactured'),expiry:get('expiry'),price:Number(get('price').replace(/[^\d-]/g,'')),quantity:Number(get('quantity'))}
+      :tab==='issues'?{...base,reason:get('reason'),batch,warehouse:lotWarehouse,quantity:Number(get('quantity'))}
+      :tab==='transfers'?{...base,source:get('source'),destination:get('destination'),batch,quantity:Number(get('quantity'))}
+      :{...base,warehouse:get('warehouse'),actual:Number(get('quantity')),reason:get('reason')}
+    setBusy(true);setFormError('')
+    try{const res=await api<{message:string}>(`/inventory/${DOC_TYPE[tab]}`,{body:{document:doc}});await refresh();setDialog(null);notify(res.message)}
+    catch(reason){setFormError(errorMessage(reason,'Không lưu được chứng từ.'))}
+    finally{setBusy(false)}
   }
-  function processRecord(){
-    if(!selected)return
-    // Ngoài tồn theo lô/kho, các chứng từ đã duyệt cũng cộng/trừ vào tồn kho bán hàng (POS + cửa hàng online)
-    if(tab==='receipts'&&'supplier'in selected){if(selected.status==='Đã nhập kho'){setDialog(null);return}if(!commerce.products.some(p=>p.name.trim().toLowerCase()===selected.medicine.trim().toLowerCase())){notify(`${selected.medicine} chưa có trong danh mục thuốc. Hãy thêm thuốc trước khi nhập kho.`);setDialog(null);return}commerce.adjustStock({name:selected.medicine},selected.quantity);setReceipts(receipts.map(r=>r.id===selected.id?{...r,status:'Đã nhập kho'}:r));const existing=stock.find(s=>s.name===selected.medicine&&s.batch===selected.batch);setStock(existing?stock.map(s=>s===existing?{...s,quantity:s.quantity+selected.quantity}:s):[...stock,{id:commerce.products.find(p=>p.name.trim().toLowerCase()===selected.medicine.trim().toLowerCase())?.id||`MED-NEW-${Date.now()}`,name:selected.medicine,batch:selected.batch,warehouse:'Kho trung tâm',quantity:selected.quantity,minimum:20,expiry:selected.expiry,price:selected.price,status:'Còn hàng'}])}
-    if(tab==='issues'&&'reason'in selected&&'batch'in selected&&'quantity'in selected){const batch=stock.find(s=>s.batch===selected.batch);if(batch&&selected.quantity>batch.quantity){notify('Số lượng xuất vượt quá tồn kho hiện có');setDialog(null);return}if(selected.status==='Đã duyệt'){setDialog(null);return}commerce.adjustStock({name:selected.medicine},-selected.quantity);setIssues(issues.map(r=>r.id===selected.id?{...r,status:'Đã duyệt'}:r));setStock(stock.map(s=>s.batch===selected.batch?{...s,quantity:s.quantity-selected.quantity}:s))}
-    if(tab==='transfers'&&'source'in selected){const batch=stock.find(s=>s.batch===selected.batch&&s.warehouse===selected.source);if(batch&&selected.quantity>batch.quantity){notify('Số lượng điều chuyển vượt quá tồn kho nguồn');setDialog(null);return}if(!batch){notify('Không tìm thấy lô cần điều chuyển ở kho nguồn');setDialog(null);return}setTransfers(transfers.map(r=>r.id===selected.id?{...r,status:'Đã hoàn tất'}:r));const destination=stock.find(s=>s.batch===selected.batch&&s.warehouse===selected.destination);/* Kho đích chưa có lô này thì tạo lô mới, không để mất số lượng */setStock(destination?stock.map(s=>s===batch?{...s,quantity:s.quantity-selected.quantity}:s===destination?{...s,quantity:s.quantity+selected.quantity}:s):[...stock.map(s=>s===batch?{...s,quantity:s.quantity-selected.quantity}:s),{...batch,warehouse:selected.destination,quantity:selected.quantity}])}
-    if(tab==='stocktakes'&&'actual'in selected){if(selected.status==='Đã duyệt'){setDialog(null);return}const next=applyStocktake(stock,selected.medicine,selected.warehouse,selected.actual);commerce.adjustStock({name:selected.medicine},sellable(next,selected.medicine)-sellable(stock,selected.medicine));setStocktakes(stocktakes.map(r=>r.id===selected.id?{...r,status:'Đã duyệt'}:r));setStock(next)}
-    setDialog(null);notify(tab==='receipts'?'Đã xác nhận nhập kho và tăng tồn':tab==='issues'?'Đã duyệt xuất kho và giảm tồn':tab==='transfers'?'Điều chuyển kho đã hoàn tất':'Đã duyệt chênh lệch kiểm kê')
+  async function docAction(action:'approve'|'cancel'){
+    if(!selected||!('id'in selected))return
+    setBusy(true)
+    try{const res=await api<{message:string}>(`/inventory/${DOC_TYPE[tab]}/${encodeURIComponent(selected.id)}/${action}`,{body:{}});await refresh();setDialog(null);notify(res.message)}
+    catch(reason){setDialog(null);notify(errorMessage(reason,action==='approve'?'Không duyệt được chứng từ.':'Không hủy được chứng từ.'))}
+    finally{setBusy(false)}
   }
-  function cancelRecord(){if(!selected)return;if(tab==='receipts')setReceipts(receipts.map(r=>r.id===selected.id?{...r,status:'Đã hủy'}:r));if(tab==='issues')setIssues(issues.map(r=>r.id===selected.id?{...r,status:'Đã hủy'}:r));if(tab==='transfers')setTransfers(transfers.map(r=>r.id===selected.id?{...r,status:'Đã hủy'}:r));setDialog(null);notify('Đã hủy chứng từ')}
+  const processRecord=()=>docAction('approve')
+  const cancelRecord=()=>docAction('cancel')
   const openDetail=(row:typeof selected)=>{setSelected(row);setDialog('detail')}
 
   return <div className="inventory-module">
@@ -93,7 +90,7 @@ export function InventoryManagement({initialTab}:{initialTab:Tab}){
     {tab==='overview'&&<InventoryOverview stock={stock} query={query} setQuery={setQuery} warehouse={warehouse} setWarehouse={setWarehouse} filtered={filteredStock} onBatch={item=>{setSelected(item);setDialog('batch')}} onNavigate={setTab}/>}
     {['receipts','issues','transfers','stocktakes'].includes(tab)&&<OperationList tab={tab} rows={currentRows} query={query} setQuery={setQuery} status={statusFilter} setStatus={setStatusFilter} onCreate={()=>{setSelected(null);setEditing(false);setDialog('form')}} onDetail={openDetail} onEdit={row=>{setSelected(row);setEditing(true);setDialog('form')}}/>}
     {tab==='expiry'&&<ExpirationView stock={expiringStock} allStock={stock} filter={expiryFilter} setFilter={setExpiryFilter} onBatch={item=>{setSelected(item);setDialog('batch')}}/>}
-    {dialog==='form'&&<OperationForm tab={tab} item={selected} editing={editing} stock={stock} onClose={()=>setDialog(null)} onSubmit={createRecord}/>}
+    {dialog==='form'&&<OperationForm tab={tab} item={selected} editing={editing} stock={stock} products={commerce.products} error={formError} saving={busy} onClose={()=>{setDialog(null);setFormError('')}} onSubmit={createRecord}/>}
     {dialog==='detail'&&selected&&<OperationDetail tab={tab} item={selected} onClose={()=>setDialog(null)} onEdit={()=>{setEditing(true);setDialog('form')}} onProcess={()=>setDialog('confirm')} onCancel={()=>setDialog('cancel')}/>}
     {dialog==='confirm'&&selected&&<ConfirmProcess tab={tab} item={selected} onClose={()=>setDialog('detail')} onConfirm={processRecord}/>}
     {dialog==='cancel'&&selected&&<div className="dialog-layer"><section className="confirm-dialog"><span className="confirm-icon red"><Icon name="close"/></span><h2>Hủy chứng từ?</h2><p>Chứng từ <strong>{selected.id}</strong> sẽ chuyển sang trạng thái đã hủy và không làm thay đổi số lượng tồn kho.</p><div><Button variant="secondary" onClick={()=>setDialog('detail')}>Quay lại</Button><button className="danger-button" onClick={cancelRecord}>Xác nhận hủy</button></div></section></div>}
@@ -127,15 +124,36 @@ function OperationList({tab,rows,query,setQuery,status,setStatus,onCreate,onDeta
   return <section className="card inventory-operation-card"><div className="operation-heading"><div><h2>{config[0]}</h2><p>{config[1]}</p></div><div><Button variant="secondary" icon="download" onClick={handleExport}>Xuất Excel</Button><Button variant="secondary" icon="file" onClick={()=>window.print()}>In danh sách</Button><Button icon="plus" onClick={onCreate}>{config[2]}</Button></div></div><div className="partner-toolbar"><div className="table-search partner-search"><Icon name="search" size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Tìm mã phiếu hoặc tên thuốc..."/></div><select value={status} onChange={e=>setStatus(e.target.value)}><option>Tất cả trạng thái</option><option>Bản nháp</option><option>Chờ xác nhận</option><option>Chờ duyệt</option><option>Đã nhập kho</option><option>Đã duyệt</option><option>Đã hoàn tất</option><option>Đã hủy</option></select></div><div className="table-wrap"><table className="inventory-operation-table"><thead><tr><th>STT</th><th>MÃ PHIẾU</th><th>NGÀY</th>{tab==='receipts'?<th>NHÀ CUNG CẤP</th>:tab==='transfers'?<><th>KHO NGUỒN</th><th>KHO ĐÍCH</th></>:tab==='stocktakes'?<th>KHO KIỂM KÊ</th>:<th>LÝ DO XUẤT</th>}<th>THUỐC / LÔ</th><th>SỐ LƯỢNG</th>{tab==='receipts'&&<th>TỔNG TIỀN</th>}{tab==='stocktakes'&&<th>CHÊNH LỆCH</th>}<th>TRẠNG THÁI</th><th>THAO TÁC</th></tr></thead><tbody>{pg.items.map((row,i)=><tr key={row.id} onDoubleClick={()=>onDetail(row)}><td className="stt-cell">{pg.start+i+1}</td><td><button className="operation-id" onClick={()=>onDetail(row)}>{row.id}</button></td><td>{row.date}</td>{tab==='receipts'&&'supplier'in row?<td>{row.supplier}</td>:tab==='transfers'&&'source'in row?<><td>{row.source}</td><td>{row.destination}</td></>:tab==='stocktakes'&&'warehouse'in row?<td>{row.warehouse}</td>:tab==='issues'&&'reason'in row?<td>{row.reason}</td>:null}<td><strong>{row.medicine}</strong><small>{'batch'in row?row.batch:'—'}</small></td><td><strong>{'quantity'in row?row.quantity:'actual'in row?row.actual:0}</strong></td>{tab==='receipts'&&'price'in row&&'quantity'in row&&<td><strong>{money(row.quantity*row.price)}</strong></td>}{tab==='stocktakes'&&'actual'in row&&<td><strong className={row.actual-row.system!==0?'difference':''}>{row.actual-row.system>0?'+':''}{row.actual-row.system}</strong><small>{money((row.actual-row.system)*row.price)}</small></td>}<td><Badge kind={row.status.includes('Đã hủy')?'danger':row.status.includes('Chờ')||row.status==='Bản nháp'?'warning':'ok'}>{row.status}</Badge></td><td><div className="partner-actions"><button onClick={()=>onDetail(row)}><Icon name="file"/></button>{row.status==='Bản nháp'&&<button onClick={()=>onEdit(row)}><Icon name="settings"/></button>}<button onClick={()=>window.print()}><Icon name="download"/></button></div></td></tr>)}</tbody></table></div>{!rows.length&&<div className="empty-state">Không có chứng từ phù hợp</div>}<Pagination page={pg.page} totalPages={pg.totalPages} total={rows.length} shown={pg.items.length} noun="chứng từ" onPage={pg.setPage}/></section>
 }
 
-function OperationForm({tab,item,editing,stock,onClose,onSubmit}:{tab:Tab;item:any;editing:boolean;stock:Stock[];onClose:()=>void;onSubmit:(e:FormEvent<HTMLFormElement>)=>void}){
-  const title=tab==='receipts'?'phiếu nhập kho':tab==='issues'?'phiếu xuất kho':tab==='transfers'?'phiếu điều chuyển':'phiên kiểm kê';return <div className="dialog-layer"><section className="dialog inventory-form-dialog"><div className="dialog__header"><div><div className="eyebrow">{editing?'CHỈNH SỬA BẢN NHÁP':'CHỨNG TỪ MỚI'}</div><h2>{editing?'Cập nhật':'Tạo'} {title}</h2><p>Thông tin tồn kho chỉ thay đổi sau khi chứng từ được xác nhận hoặc phê duyệt.</p></div><button className="icon-button" onClick={onClose}><Icon name="close"/></button></div><form onSubmit={onSubmit}><div className="inventory-form-grid"><label className="field"><span>Mã phiếu</span><input name="id" defaultValue={item?.id} placeholder="Tự động tạo"/></label><label className="field"><span>Ngày lập phiếu *</span><input name="date" defaultValue={item?.date||todayVN()} required/></label>
-  {tab==='receipts'&&<label className="field field--wide"><span>Nhà cung cấp *</span><select name="supplier" defaultValue={item?.supplier||''} required><option value="" disabled>Chọn nhà cung cấp</option><option>Công ty CP Dược Hậu Giang</option><option>Dược phẩm Imexpharm</option><option>Công ty CP Traphaco</option><option>Zuellig Pharma Việt Nam</option></select></label>}
+const WAREHOUSES=['Kho trung tâm','Kho chi nhánh 02','Kho chi nhánh 03','Kho cách ly']
+/** Form chứng từ kho. Server kiểm tra lại toàn bộ khi lưu và khi duyệt; form chỉ giúp chọn đúng thuốc / lô / kho. */
+function OperationForm({tab,item,editing,stock,products,error,saving,onClose,onSubmit}:{tab:Tab;item:any;editing:boolean;stock:Stock[];products:{id:string;name:string;unit:string;discontinued?:boolean}[];error:string;saving:boolean;onClose:()=>void;onSubmit:(e:FormEvent<HTMLFormElement>)=>void}){
+  const title=tab==='receipts'?'phiếu nhập kho':tab==='issues'?'phiếu xuất kho':tab==='transfers'?'phiếu điều chuyển':'phiên kiểm kê'
+  const [productId,setProductId]=useState<string>(item?.productId||products.find(p=>p.name===item?.medicine)?.id||'')
+  const [source,setSource]=useState<string>(item?.source||'Kho trung tâm')
+  const product=products.find(p=>p.id===productId)
+  // Lô của đúng thuốc đang chọn, hết hạn sớm xuất trước (FEFO)
+  const lots=stock.filter(s=>s.id===productId).sort((a,b)=>(parseVnDate(a.expiry)?.getTime()??Infinity)-(parseVnDate(b.expiry)?.getTime()??Infinity))
+  const lotOptions=tab==='transfers'?lots.filter(l=>l.warehouse===source&&l.quantity>0):lots.filter(l=>l.quantity>0)
+  const selectedLot=item?.batch?`${item.batch}|${item.warehouse||item.source||''}`:''
+  const active=products.filter(p=>!p.discontinued||p.id===productId)
+  return <div className="dialog-layer"><section className="dialog inventory-form-dialog"><div className="dialog__header"><div><div className="eyebrow">{editing?'CHỈNH SỬA BẢN NHÁP':'CHỨNG TỪ MỚI'}</div><h2>{editing?'Cập nhật':'Tạo'} {title}</h2><p>Tồn kho chỉ thay đổi sau khi chứng từ được duyệt. Server kiểm tra số lô, hạn dùng và số lượng.</p></div><button className="icon-button" onClick={onClose}><Icon name="close"/></button></div>
+  <form onSubmit={onSubmit}>{error&&<div className="auth-alert" role="alert"><Icon name="help"/><div><strong>Chưa lưu được</strong><span>{error}</span></div></div>}<div className="inventory-form-grid">
+  <input type="hidden" name="id" value={editing?item?.id||'':''}/>
+  <label className="field"><span>Mã phiếu</span><input value={editing?item?.id||'':''} placeholder="Tự động tạo" readOnly/></label>
+  <label className="field"><span>Ngày lập phiếu *</span><input name="date" defaultValue={item?.date||todayVN()} placeholder="DD/MM/YYYY" required/></label>
+  {tab==='receipts'&&<><label className="field"><span>Nhà cung cấp *</span><select name="supplier" defaultValue={item?.supplier||''} required><option value="" disabled>Chọn nhà cung cấp</option><option>Công ty CP Dược Hậu Giang</option><option>Dược phẩm Imexpharm</option><option>Công ty CP Traphaco</option><option>Zuellig Pharma Việt Nam</option></select></label>
+    <label className="field"><span>Nhập vào kho *</span><select name="warehouse" defaultValue={item?.warehouse||'Kho trung tâm'}>{WAREHOUSES.filter(w=>w!=='Kho cách ly').map(w=><option key={w}>{w}</option>)}</select></label></>}
   {tab==='issues'&&<label className="field field--wide"><span>Lý do xuất *</span><select name="reason" defaultValue={item?.reason||''} required><option value="" disabled>Chọn lý do</option><option>Điều chuyển chi nhánh</option><option>Hủy hàng hết hạn</option><option>Hàng hư hỏng</option><option>Điều chỉnh tồn kho</option></select></label>}
-  {tab==='transfers'&&<><label className="field"><span>Kho nguồn *</span><select name="source" defaultValue={item?.source||'Kho trung tâm'}><option>Kho trung tâm</option><option>Kho chi nhánh 02</option><option>Kho chi nhánh 03</option></select></label><label className="field"><span>Kho đích *</span><select name="destination" defaultValue={item?.destination||'Kho chi nhánh 02'}><option>Kho chi nhánh 02</option><option>Kho chi nhánh 03</option><option>Kho trung tâm</option></select></label></>}
-  {tab==='stocktakes'&&<label className="field field--wide"><span>Kho kiểm kê *</span><select name="warehouse" defaultValue={item?.warehouse||'Kho trung tâm'}><option>Kho trung tâm</option><option>Kho chi nhánh 02</option><option>Kho chi nhánh 03</option></select></label>}
-  <div className="form-section-title field--wide"><Icon name="package"/>Thông tin thuốc và lô</div><label className="field field--wide"><span>Thuốc *</span><select name="medicine" defaultValue={item?.medicine||''} required><option value="" disabled>Chọn thuốc</option>{[...new Set(stock.map(s=>s.name))].map(x=><option key={x}>{x}</option>)}</select></label>{tab!=='stocktakes'&&<label className="field"><span>Số lô *</span><select name="batch" defaultValue={item?.batch||''} required><option value="" disabled>Chọn lô theo FEFO</option>{[...stock].sort((a,b)=>a.expiry.localeCompare(b.expiry)).map(s=><option key={s.batch} value={s.batch}>{s.batch} • HSD {s.expiry} • Tồn {s.quantity}</option>)}</select><small className="field-help">Lô hạn gần nhất được hiển thị trước theo FEFO.</small></label>}
-  {tab==='receipts'&&<><label className="field"><span>Ngày sản xuất *</span><input name="manufactured" defaultValue={item?.manufactured} placeholder="DD/MM/YYYY" required/></label><label className="field"><span>Hạn sử dụng *</span><input name="expiry" defaultValue={item?.expiry} placeholder="DD/MM/YYYY" required/></label><label className="field"><span>Giá nhập *</span><div className="field__suffix"><input name="price" defaultValue={item?.price} inputMode="numeric" required/><span>VNĐ</span></div></label></>}
-  <label className="field"><span>{tab==='stocktakes'?'Số lượng thực tế':'Số lượng'} *</span><input name="quantity" defaultValue={item?.quantity||item?.actual} inputMode="numeric" min="1" required/></label>{tab==='stocktakes'&&<label className="field field--wide"><span>Lý do chênh lệch</span><textarea name="reason" defaultValue={item?.reason} placeholder="Giải trình nếu số thực tế khác số hệ thống..."/></label>}</div><div className="inventory-rule-note"><Icon name="help"/><span>{tab==='receipts'?'Số lượng tồn sẽ tăng sau khi xác nhận nhập kho.':tab==='issues'?'Số lượng tồn sẽ giảm sau khi phiếu được duyệt.':tab==='transfers'?'Kho nguồn giảm và kho đích tăng sau khi xác nhận hoàn tất.':'Chênh lệch chỉ được ghi nhận sau khi quản lý phê duyệt.'}</span></div><div className="dialog__footer"><Button variant="secondary" onClick={onClose}>Hủy bỏ</Button><Button type="submit">Lưu bản nháp</Button></div></form></section></div>
+  {tab==='transfers'&&<><label className="field"><span>Kho nguồn *</span><select name="source" value={source} onChange={e=>setSource(e.target.value)}>{WAREHOUSES.map(w=><option key={w}>{w}</option>)}</select></label><label className="field"><span>Kho đích *</span><select name="destination" defaultValue={item?.destination||'Kho chi nhánh 02'}>{WAREHOUSES.map(w=><option key={w} disabled={w===source}>{w}</option>)}</select></label></>}
+  {tab==='stocktakes'&&<label className="field field--wide"><span>Kho kiểm kê *</span><select name="warehouse" defaultValue={item?.warehouse||'Kho trung tâm'}>{WAREHOUSES.map(w=><option key={w}>{w}</option>)}</select></label>}
+  <div className="form-section-title field--wide"><Icon name="package"/>Thông tin thuốc và lô</div>
+  <label className="field field--wide"><span>Thuốc *</span><select name="productId" value={productId} onChange={e=>setProductId(e.target.value)} required><option value="" disabled>Chọn thuốc</option>{active.map(p=><option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}</select></label>
+  {tab==='receipts'&&<><label className="field"><span>Số lô *</span><input name="batch" list="receipt-batches" defaultValue={item?.batch||''} placeholder="Số lô in trên bao bì, vd LO-2611A01" required/><datalist id="receipt-batches">{lots.map(l=><option key={l.batch+l.warehouse} value={l.batch}>{`${l.warehouse} • HSD ${l.expiry}`}</option>)}</datalist><small className="muted">Gõ số lô mới, hoặc chọn lô sẵn có của thuốc này (phải cùng hạn dùng).</small></label>
+    <label className="field"><span>Ngày sản xuất *</span><input name="manufactured" defaultValue={item?.manufactured} placeholder="DD/MM/YYYY" required/></label><label className="field"><span>Hạn sử dụng *</span><input name="expiry" defaultValue={item?.expiry} placeholder="DD/MM/YYYY" required/></label><label className="field"><span>Giá nhập (VNĐ/{product?.unit||'đơn vị'}) *</span><input name="price" defaultValue={item?.price} inputMode="numeric" required/></label></>}
+  {(tab==='issues'||tab==='transfers')&&<label className="field"><span>Lô {tab==='transfers'?`ở ${source}`:''} *</span><select name="lot" defaultValue={selectedLot} key={productId+source} required><option value="" disabled>{lotOptions.length?'Chọn lô (hết hạn sớm trước)':'Thuốc không có lô còn hàng'}</option>{lotOptions.map(l=><option key={l.batch+l.warehouse} value={`${l.batch}|${l.warehouse}`}>{`${l.batch} • ${l.warehouse} • còn ${l.quantity} • HSD ${l.expiry}${isExpired(l.expiry)?' (đã hết hạn)':''}`}</option>)}</select></label>}
+  <label className="field"><span>{tab==='stocktakes'?'Số lượng thực tế':'Số lượng'} *</span><input name="quantity" type="number" defaultValue={item?.quantity??item?.actual} min={tab==='stocktakes'?0:1} step={1} required/></label>
+  {tab==='stocktakes'&&<label className="field field--wide"><span>Giải trình</span><textarea name="reason" defaultValue={item?.reason} placeholder="Giải trình nếu số thực tế khác số hệ thống..."/></label>}
+  </div><div className="dialog__footer"><Button variant="secondary" onClick={onClose}>Hủy</Button><Button type="submit" icon="check" disabled={saving}>{saving?'Đang lưu...':editing?'Lưu thay đổi':'Tạo chứng từ'}</Button></div></form></section></div>
 }
 
 function OperationDetail({tab,item,onClose,onEdit,onProcess,onCancel}:{tab:Tab;item:any;onClose:()=>void;onEdit:()=>void;onProcess:()=>void;onCancel:()=>void}){

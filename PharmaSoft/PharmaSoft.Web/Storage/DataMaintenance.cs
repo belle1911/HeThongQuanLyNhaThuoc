@@ -32,6 +32,14 @@ public static class DataMaintenance
             }
         }
 
+        // Thuốc mang danh mục chưa có trong danh sách danh mục → thêm danh mục đó (tránh thuốc "mồ côi" danh mục)
+        var categories = Parse(await store.GetAsync("categories"));
+        if (products != null && categories != null && AddMissingCategories(products, categories) is { Count: > 0 } added)
+        {
+            await Save(store, "categories", categories);
+            log.LogInformation("Thêm danh mục còn thiếu: {Names}", string.Join(", ", added));
+        }
+
         var chat = Parse(await store.GetAsync("live-chat"));
         if (chat != null && AssignLegacyChat(chat) is var moved && moved > 0)
         {
@@ -88,6 +96,22 @@ public static class DataMaintenance
             }
         }
         return changes;
+    }
+
+    /// <summary>Thêm vào danh sách danh mục những tên danh mục đang được thuốc dùng mà chưa có. Trả về các tên đã thêm.</summary>
+    public static List<string> AddMissingCategories(JsonArray products, JsonArray categories)
+    {
+        var names = categories.Select(c => ShopService.Str(c, "name")).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var next = categories.Select(c => int.TryParse(new string(ShopService.Str(c, "id").Where(char.IsDigit).ToArray()), out var n) ? n : 0).DefaultIfEmpty(0).Max();
+        var added = new List<string>();
+        foreach (var name in products.Select(p => ShopService.Str(p, "category").Trim()).Where(n => n.Length > 0).Distinct())
+        {
+            if (names.Contains(name)) continue;
+            categories.Add(new JsonObject { ["id"] = $"DM{++next:D3}", ["name"] = name, ["description"] = "", ["status"] = "Đang sử dụng" });
+            names.Add(name);
+            added.Add(name);
+        }
+        return added;
     }
 
     /// <summary>Gắn khách hàng cho các tin nhắn chưa có customerId. Trả về số tin đã gắn.</summary>

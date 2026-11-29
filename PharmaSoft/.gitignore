@@ -7,3 +7,4 @@ pharmasoft-data/
 ClientApp/dist/
 .vercel/
 ClientApp/.vercel/
+PharmaSoft.Web/appsettings.Local.json

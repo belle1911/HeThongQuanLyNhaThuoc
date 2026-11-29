@@ -7,6 +7,7 @@ import { checkPromotion, type PromotionCheck } from '@/lib/promotions'
 import { initialsOf, nowTimeVN, todayVN } from '@/lib/today'
 import { DemoOrder, DemoProduct, isExpired, useDemoCommerce } from './DemoCommerce'
 import { ProductImage } from './ProductImage'
+import { newPosReference, TransferQR } from './TransferQR'
 
 // POS dùng chung danh sách thuốc và tồn kho với Quản lý thuốc và Cửa hàng online (commerce.products)
 type Product = DemoProduct
@@ -42,6 +43,8 @@ export function SalesPOS() {
   const [soldAt, setSoldAt] = useState('')
   // Số tiền chốt tại thời điểm thanh toán (không đổi dù khuyến mãi sau đó hết lượt)
   const [receipt, setReceipt] = useState({ beforeDiscount: 0, discount: 0, total: 0, paid: 0, change: 0 })
+  // Mã tham chiếu in trên mã QR chuyển khoản tại quầy, lưu vào hóa đơn để đối chiếu sao kê
+  const [posReference, setPosReference] = useState('')
   const barcodeRef = useRef<HTMLInputElement>(null)
   // Nhân viên bán hàng = tài khoản đang đăng nhập
   const seller = currentActor()
@@ -98,6 +101,7 @@ export function SalesPOS() {
   function checkout() {
     if (cart.length === 0) { notify('Vui lòng thêm sản phẩm vào giỏ hàng'); return }
     if (payment === 'Tiền mặt' && paidNumber < total) { setDialog('failure'); return }
+    setPosReference(newPosReference())
     setDialog('confirm')
   }
   /** Thanh toán xử lý trên server (/api/pos/checkout): kiểm tra tồn, trừ kho theo lô FEFO, tạo hóa đơn, cộng điểm thành viên. */
@@ -106,7 +110,7 @@ export function SalesPOS() {
     setSubmitting(true)
     try {
       const res = await api<{ order: DemoOrder & { paid: number; change: number; pointsEarned: number } }>('/pos/checkout', {
-        body: { items: cart.map(item => ({ productId: item.id, quantity: item.quantity })), customerId: customer?.id || null, paymentMethod: payment, paid: payment === 'Tiền mặt' ? paidNumber : total, promotionCode: promotion?.code || '' },
+        body: { items: cart.map(item => ({ productId: item.id, quantity: item.quantity })), customerId: customer?.id || null, paymentMethod: payment, paid: payment === 'Tiền mặt' ? paidNumber : total, promotionCode: promotion?.code || '', reference: payment === 'Tiền mặt' ? '' : posReference },
       })
       const order = res.order
       const soldDate = new Date()
@@ -157,7 +161,7 @@ export function SalesPOS() {
     {dialog === 'customer' && <NewCustomerDialog customers={customers} onClose={() => setDialog(null)} onSave={newCustomer => { setCustomers([newCustomer, ...customers]); setCustomer(newCustomer); setDialog(null); notify('Đã thêm và chọn khách hàng mới') }} />}
     {dialog === 'cancel' && <div className="dialog-layer"><section className="confirm-dialog"><span className="confirm-icon red"><Icon name="close" /></span><h2>Hủy đơn hàng hiện tại?</h2><p>Toàn bộ {cart.length} sản phẩm và thông tin thanh toán trong đơn sẽ bị xóa.</p><div><Button variant="secondary" onClick={() => setDialog(null)}>Tiếp tục bán</Button><button className="danger-button" onClick={newOrder}>Hủy đơn hàng</button></div></section></div>}
     {dialog === 'failure' && <div className="dialog-layer"><section className="payment-result failure"><span><Icon name="close" size={28} /></span><h2>Thanh toán chưa thành công</h2><p>{payment === 'Tiền mặt' ? 'Số tiền khách đưa chưa đủ để hoàn tất đơn hàng.' : 'Giao dịch bị từ chối hoặc quá thời gian xác nhận.'}</p><div className="failure-detail"><span>Số tiền cần thanh toán</span><strong>{money(total)}</strong>{payment === 'Tiền mặt' && <><span>Còn thiếu</span><strong>{money(total - paidNumber)}</strong></>}</div><Button onClick={() => setDialog(null)}>Kiểm tra lại thanh toán</Button></section></div>}
-    {dialog === 'confirm' && <PaymentConfirm method={payment} total={total} paid={paidNumber} change={change} itemCount={cart.reduce((a, b) => a + b.quantity, 0)} onClose={() => setDialog(null)} onConfirm={completePayment} />}
+    {dialog === 'confirm' && <PaymentConfirm method={payment} total={total} paid={paidNumber} change={change} reference={posReference} itemCount={cart.reduce((a, b) => a + b.quantity, 0)} onClose={() => setDialog(null)} onConfirm={completePayment} />}
     {dialog === 'success' && <InvoiceSuccess invoiceNo={invoiceNo} soldAt={soldAt} seller={seller} cart={cart} customer={customer} payment={payment} beforeDiscount={receipt.beforeDiscount} discount={receipt.discount} total={receipt.total} paid={receipt.paid} change={receipt.change} onNew={newOrder} onPrint={() => printElement('print-invoice')} onDownload={() => { printElement('print-invoice'); notify('Đang mở hộp thoại lưu PDF...') }} />}
     {toast && <div className="toast"><span><Icon name="check" /></span><div><strong>{toast}</strong><small>Thao tác đã được cập nhật trong đơn hàng.</small></div><button onClick={() => setToast('')}><Icon name="close" /></button></div>}
   </div>
@@ -168,8 +172,21 @@ function NewCustomerDialog({ customers, onClose, onSave }: { customers: Customer
   return <div className="dialog-layer"><section className="dialog new-customer-dialog"><div className="dialog__header"><div><div className="eyebrow">KHÁCH HÀNG MỚI</div><h2>Thêm nhanh khách hàng</h2><p>Khách hàng sẽ được chọn cho đơn hiện tại sau khi lưu.</p></div><button className="icon-button" onClick={onClose}><Icon name="close" /></button></div><form onSubmit={submit}><div className="form-grid"><label className="field field--wide"><span>Họ và tên *</span><input name="name" placeholder="Nguyễn Văn An" autoFocus /></label><label className="field field--wide"><span>Số điện thoại *</span><input name="phone" placeholder="0901 234 567" />{error && <small className="field__error">{error}</small>}</label><label className="field"><span>Giới tính</span><select><option>Không xác định</option><option>Nữ</option><option>Nam</option></select></label><label className="field"><span>Ngày sinh</span><input placeholder="DD/MM/YYYY" /></label></div><div className="dialog__footer"><Button variant="secondary" onClick={onClose}>Hủy bỏ</Button><Button type="submit">Thêm khách hàng</Button></div></form></section></div>
 }
 
-function PaymentConfirm({ method, total, paid, change, itemCount, onClose, onConfirm }: { method: PaymentMethod; total: number; paid: number; change: number; itemCount: number; onClose: () => void; onConfirm: () => void }) {
-  return <div className="dialog-layer"><section className="dialog payment-confirm-dialog"><div className="dialog__header"><div><div className="eyebrow">XÁC NHẬN GIAO DỊCH</div><h2>{method}</h2><p>Kiểm tra thông tin trước khi hoàn tất thanh toán.</p></div><button className="icon-button" onClick={onClose}><Icon name="close" /></button></div>{method === 'Thanh toán QR' && <div className="mock-qr"><div className="qr-grid">{Array.from({ length: 64 }, (_, i) => <i key={i} className={(i * 7 + i % 5) % 3 === 0 ? 'on' : ''} />)}</div><span>PHARMASOFT</span><strong>{money(total)}</strong><small>Quét mã bằng ứng dụng ngân hàng</small></div>}{method === 'Chuyển khoản' && <div className="bank-info"><span><Icon name="activity" /></span><div><small>NGÂN HÀNG TMCP NGOẠI THƯƠNG VIỆT NAM</small><strong>1028 668 888</strong><p>PHARMASOFT • Nội dung: THANHTOAN POS</p></div></div>}<div className="payment-confirm-summary"><div><span>Số lượng sản phẩm</span><strong>{itemCount}</strong></div><div><span>Tổng thanh toán</span><strong>{money(total)}</strong></div>{method === 'Tiền mặt' && <><div><span>Khách đưa</span><strong>{money(paid)}</strong></div><div><span>Tiền thừa</span><strong className="green-text">{money(change)}</strong></div></>}</div><div className="payment-simulation-note"><Icon name="help" /><span>Chỉ xác nhận khi đã nhận đủ tiền từ khách hàng.</span></div><div className="dialog__footer report-footer"><Button variant="secondary" onClick={onClose}>Quay lại</Button><Button icon="check" onClick={onConfirm}>Xác nhận đã thanh toán</Button></div></section></div>
+function PaymentConfirm({ method, total, paid, change, itemCount, reference, onClose, onConfirm }: { method: PaymentMethod; total: number; paid: number; change: number; itemCount: number; reference: string; onClose: () => void; onConfirm: () => void }) {
+  // Chuyển khoản / QR: cứ 3 giây hỏi server đã nhận tiền cho mã tham chiếu chưa (webhook ngân hàng), đủ tiền thì tự hoàn tất
+  const [received, setReceived] = useState(false)
+  useEffect(() => {
+    if (method === 'Tiền mặt' || !reference || received) return
+    let live = true
+    const timer = window.setInterval(async () => {
+      try {
+        const r = await api<{ enough: boolean }>(`/payment/received?reference=${encodeURIComponent(reference)}&amount=${Math.round(total)}`)
+        if (live && r.enough) { setReceived(true); onConfirm() }
+      } catch { /* thử lại lần sau */ }
+    }, 3000)
+    return () => { live = false; window.clearInterval(timer) }
+  }, [method, reference, total, received])
+  return <div className="dialog-layer"><section className="dialog payment-confirm-dialog"><div className="dialog__header"><div><div className="eyebrow">XÁC NHẬN GIAO DỊCH</div><h2>{method}</h2><p>Kiểm tra thông tin trước khi hoàn tất thanh toán.</p></div><button className="icon-button" onClick={onClose}><Icon name="close" /></button></div>{method !== 'Tiền mặt' && <TransferQR amount={total} content={reference} note="Tiền về đúng nội dung này thì màn hình tự hoàn tất. Nếu chưa có webhook ngân hàng, kiểm tra app ngân hàng rồi bấm xác nhận." />}{method !== 'Tiền mặt' && (received ? <div className="transfer-qr__paid"><Icon name="check" />Đã nhận đủ tiền, đang hoàn tất thanh toán...</div> : <div className="payment-popup__waiting"><i className="payment-popup__spinner" aria-hidden="true" /><span>Đang chờ tiền về tài khoản...</span></div>)}<div className="payment-confirm-summary"><div><span>Số lượng sản phẩm</span><strong>{itemCount}</strong></div><div><span>Tổng thanh toán</span><strong>{money(total)}</strong></div>{method === 'Tiền mặt' && <><div><span>Khách đưa</span><strong>{money(paid)}</strong></div><div><span>Tiền thừa</span><strong className="green-text">{money(change)}</strong></div></>}</div><div className="payment-simulation-note"><Icon name="help" /><span>Chỉ xác nhận khi đã nhận đủ tiền từ khách hàng.</span></div><div className="dialog__footer report-footer"><Button variant="secondary" onClick={onClose}>Quay lại</Button><Button icon="check" onClick={onConfirm}>Xác nhận đã thanh toán</Button></div></section></div>
 }
 
 function InvoiceSuccess({ invoiceNo, soldAt, seller, cart, customer, payment, beforeDiscount, discount, total, paid, change, onNew, onPrint, onDownload }: { invoiceNo: string; soldAt: string; seller: string; cart: CartItem[]; customer: Customer | null; payment: PaymentMethod; beforeDiscount: number; discount: number; total: number; paid: number; change: number; onNew: () => void; onPrint: () => void; onDownload: () => void }) {

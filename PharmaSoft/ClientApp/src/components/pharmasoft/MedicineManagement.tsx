@@ -1,5 +1,5 @@
-import { fetchAudit, useCollection, usePersistentState, type AuditRow } from '@/lib/persist'
-import { errorMessage } from '@/lib/api'
+import { fetchAudit, reload, useCollection, type AuditRow } from '@/lib/persist'
+import { api, errorMessage } from '@/lib/api'
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Badge, Button, Icon } from './App'
 import { DemoProduct, deriveStatus, useDemoCommerce } from './DemoCommerce'
@@ -27,10 +27,12 @@ function useBatches(medicine: Medicine): Batch[] {
 export function MedicineManagement({ initialTab, initialScanCode, canViewHistory = false }: { initialTab: 'medicines' | 'categories'; initialScanCode?: string; canViewHistory?: boolean }) {
   const [tab, setTab] = useState<'medicines' | 'categories'>(initialTab)
   const {products:medicines,setProducts:setMedicines,orders}=useDemoCommerce()
+  /** Lưu danh sách thuốc; server giữ tồn / hạn dùng theo lô và có thể từ chối dữ liệu sai → tải lại bản trên server sau khi lưu. */
+  const saveProducts=(next:Medicine[])=>{setMedicines(next);window.setTimeout(()=>void reload('products'),1500)}
   const invoices = useCollection<Array<{ items: Array<{ id: string }> }>>('invoices', [])
   const stockLots = useCollection<Array<{ id: string; quantity: number }>>('inventory-stock', [])
   const [formError, setFormError] = useState('')
-  const [categories, setCategories] = usePersistentState<Category[]>('categories',[])
+  const categories = useCollection<Category[]>('categories',[])
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('Tất cả danh mục')
   const [stock, setStock] = useState('Tất cả tồn kho')
@@ -99,6 +101,7 @@ export function MedicineManagement({ initialTab, initialScanCode, canViewHistory
       : barcode && others.some(m => m.barcode === barcode) ? `Mã vạch ${barcode} đã được dùng cho thuốc khác.`
       : !(price > 0) ? 'Giá bán phải lớn hơn 0.'
       : Number(value('minimum')) < 0 ? 'Tồn kho tối thiểu không được âm.'
+      : !(Number(value('discount') || 0) >= 0 && Number(value('discount') || 0) <= 90) ? 'Giảm giá sản phẩm phải từ 0 đến 90%.'
       : ''
     if (error) { setFormError(error); return }
     if (purchase > price) notify('Lưu ý: giá nhập đang cao hơn giá bán')
@@ -107,27 +110,33 @@ export function MedicineManagement({ initialTab, initialScanCode, canViewHistory
       id, name: value('name'), barcode: barcode || id, image: value('image') || undefined, ingredient: value('ingredient'), category: value('category'), unit: value('unit'),
       purchase, price, stock: selected?.stock || 0, expiry: selected?.expiry || 'Chưa có lô', status: selected?.status || 'Chưa nhập kho',
       manufacturer: value('manufacturer'), origin: value('origin'), form: value('form'), strength: value('strength'), minimum: Number(value('minimum')), description: value('description'), color: selected?.color || 'green',
-      listed:selected?.listed??true,discontinued:selected?.discontinued,featured:selected?.featured??false,newArrival:selected?.newArrival??!editing,discount:selected?.discount||0,prescription:selected?.prescription??value('category').toLowerCase().includes('kháng sinh'),
+      listed:selected?.listed??true,discontinued:selected?.discontinued,featured:selected?.featured??false,newArrival:selected?.newArrival??!editing,discount:Number(value('discount')||0),prescription:data.get('prescription')==='on',
     }
-    setMedicines(editing && selected ? medicines.map(m => m.id === selected.id ? medicine : m) : [medicine, ...medicines])
+    saveProducts(editing && selected ? medicines.map(m => m.id === selected.id ? medicine : m) : [medicine, ...medicines])
     setDialog(null); notify(editing ? 'Cập nhật thuốc thành công' : 'Đã thêm thuốc vào danh mục')
   }
-  function saveCategory(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const data = new FormData(event.currentTarget); const name = String(data.get('name')); const description = String(data.get('description'))
-    if (editing && selectedCategory) setCategories(categories.map(c => c.id === selectedCategory.id ? {...c,name,description,updatedAt:new Date().toLocaleDateString('vi-VN')} : c))
-    else setCategories([...categories,{id:`DM${String(categories.length+1).padStart(3,'0')}`,name,description,status:'Đang sử dụng',updatedAt:new Date().toLocaleDateString('vi-VN')}])
-    setDialog(null); notify(editing ? 'Cập nhật danh mục thành công' : 'Đã thêm danh mục mới')
+  /** Lưu danh mục qua server: tên không trùng, mã tự tăng; đổi tên thì server cập nhật luôn danh mục của các thuốc và khuyến mãi. */
+  async function saveCategory(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); const data = new FormData(event.currentTarget)
+    try {
+      const res = await api<{ message: string }>('/categories', { body: { id: editing && selectedCategory ? selectedCategory.id : null, name: String(data.get('name') || ''), description: String(data.get('description') || '') } })
+      await reload('categories', 'products', 'promotions'); setDialog(null); notify(res.message)
+    } catch (reason) { notify(errorMessage(reason, 'Không lưu được danh mục.')) }
   }
   /** Thuốc đã có giao dịch (đơn hàng, hóa đơn, lô tồn kho) chỉ được ngừng kinh doanh (xóa mềm) để giữ lịch sử. */
   const hasTransactions = (m: Medicine) => orders.some(o => o.items.some(i => i.productId === m.id)) || invoices.some(i => i.items.some(x => x.id === m.id)) || stockLots.some(l => l.id === m.id && l.quantity > 0)
   function deleteMedicine() {
     if (!selected) return
-    if (hasTransactions(selected)) { setMedicines(medicines.map(m => m.id === selected.id ? { ...m, discontinued: true, listed: false } : m)); notify('Thuốc đã có giao dịch nên được chuyển sang Ngừng kinh doanh') }
-    else { setMedicines(medicines.filter(m => m.id !== selected.id)); notify('Đã xóa thuốc khỏi danh mục') }
+    if (hasTransactions(selected)) { saveProducts(medicines.map(m => m.id === selected.id ? { ...m, discontinued: true, listed: false } : m)); notify('Thuốc đã có giao dịch nên được chuyển sang Ngừng kinh doanh') }
+    else { saveProducts(medicines.filter(m => m.id !== selected.id)); notify('Đã xóa thuốc khỏi danh mục') }
     setDialog(null)
   }
-  function restoreMedicine(m: Medicine) { setMedicines(medicines.map(x => x.id === m.id ? { ...x, discontinued: false, listed: true } : x)); setDialog(null); notify(`${m.name} đã được kinh doanh trở lại`) }
-  function deleteCategory() { if (selectedCategory) setCategories(categories.filter(c => c.id !== selectedCategory.id)); setDialog(null); notify('Đã xóa danh mục') }
+  function restoreMedicine(m: Medicine) { saveProducts(medicines.map(x => x.id === m.id ? { ...x, discontinued: false, listed: true } : x)); setDialog(null); notify(`${m.name} đã được kinh doanh trở lại`) }
+  async function deleteCategory() {
+    if (!selectedCategory) return
+    try { const res = await api<{ message: string }>(`/categories/${encodeURIComponent(selectedCategory.id)}`, { method: 'DELETE' }); await reload('categories'); setDialog(null); notify(res.message) }
+    catch (reason) { setDialog(null); notify(errorMessage(reason, 'Không xóa được danh mục.')) }
+  }
 
   return <div className="medicine-module">
     <div className="medicine-tabs"><button className={tab === 'medicines' ? 'active' : ''} onClick={() => setTab('medicines')}><Icon name="package" />Danh sách thuốc <span>{medicines.length}</span></button><button className={tab === 'categories' ? 'active' : ''} onClick={() => setTab('categories')}><Icon name="clipboard" />Danh mục thuốc <span>{categories.length}</span></button></div>
@@ -168,7 +177,7 @@ export function MedicineManagement({ initialTab, initialScanCode, canViewHistory
     {dialog === 'delete-medicine' && selected && (selected.discontinued
       ? <ConfirmDialog title="Kinh doanh lại thuốc này?" text={`${selected.name} đang ngừng kinh doanh. Thuốc sẽ được bán lại tại quầy và cửa hàng online.`} confirm="Kinh doanh lại" onClose={() => setDialog(null)} onConfirm={() => restoreMedicine(selected)} />
       : <ConfirmDialog title={hasTransactions(selected) ? 'Ngừng kinh doanh thuốc?' : 'Xóa thuốc khỏi danh mục?'} text={hasTransactions(selected) ? `${selected.name} đã có đơn hàng, hóa đơn hoặc lô tồn kho nên sẽ được chuyển sang Ngừng kinh doanh (xóa mềm) để giữ lịch sử giao dịch.` : `${selected.name} chưa phát sinh giao dịch nên sẽ bị xóa hẳn khỏi danh sách.`} confirm={hasTransactions(selected) ? 'Ngừng kinh doanh' : 'Xóa thuốc'} danger onClose={() => setDialog(null)} onConfirm={deleteMedicine} />)}
-    {dialog === 'import' && <ImportDialog medicines={medicines} onClose={() => setDialog(null)} onImport={(rows, summary) => {const ids=new Set(rows.map(r=>r.id));setMedicines([...rows.filter(r=>!medicines.some(m=>m.id===r.id)),...medicines.map(m=>ids.has(m.id)?rows.find(r=>r.id===m.id)!:m)]);setDialog(null);notify(summary)}} />}
+    {dialog === 'import' && <ImportDialog medicines={medicines} categories={categories.map(c=>c.name)} onClose={() => setDialog(null)} onImport={(rows, summary) => {const ids=new Set(rows.map(r=>r.id));saveProducts([...rows.filter(r=>!medicines.some(m=>m.id===r.id)),...medicines.map(m=>ids.has(m.id)?rows.find(r=>r.id===m.id)!:m)]);setDialog(null);notify(summary)}} />}
     {dialog === 'category-form' && <CategoryForm category={selectedCategory} editing={editing} onClose={() => setDialog(null)} onSubmit={saveCategory} />}
     {dialog === 'category-detail' && selectedCategory && <div className="dialog-layer"><section className="dialog category-detail-dialog"><div className="dialog__header"><div><div className="eyebrow">CHI TIẾT DANH MỤC</div><h2>{selectedCategory.name}</h2><p>{selectedCategory.id}</p></div><button className="icon-button" onClick={() => setDialog(null)}><Icon name="close" /></button></div><div className="category-detail-body"><span className="category-detail-icon"><Icon name="clipboard" /></span><p>{selectedCategory.description}</p><div><span><small>SỐ SẢN PHẨM</small><strong>{countOf(selectedCategory.name)}</strong></span><span><small>TRẠNG THÁI</small><Badge kind={selectedCategory.status === 'Tạm ẩn' ? 'warning' : 'ok'}>{selectedCategory.status}</Badge></span><span><small>CẬP NHẬT GẦN NHẤT</small><strong>{selectedCategory.updatedAt || '—'}</strong></span></div></div><div className="dialog__footer report-footer"><Button variant="secondary" onClick={() => setDialog(null)}>Đóng</Button><Button icon="settings" onClick={() => {setEditing(true);setDialog('category-form')}}>Chỉnh sửa</Button></div></section></div>}
     {dialog === 'delete-category' && selectedCategory && <ConfirmDialog title="Xóa danh mục?" text={`Danh mục “${selectedCategory.name}” có ${countOf(selectedCategory.name)} sản phẩm. Bạn cần chuyển các sản phẩm sang danh mục khác trước khi xóa.`} confirm="Xóa danh mục" danger onClose={() => setDialog(null)} onConfirm={deleteCategory} />}
@@ -216,13 +225,13 @@ function MedicineForm({ error, medicine, editing, categories, onClose, onSubmit 
     image.src = objectUrl
   }
   return <div className="dialog-layer"><section className="dialog medicine-form-dialog"><div className="dialog__header"><div><div className="eyebrow">{editing ? 'CHỈNH SỬA SẢN PHẨM' : 'SẢN PHẨM MỚI'}</div><h2>{editing ? 'Cập nhật thông tin thuốc' : 'Thêm thuốc vào danh mục'}</h2><p>Nhập thông tin quản lý sản phẩm. Các trường có dấu * là bắt buộc.</p></div><button className="icon-button" onClick={onClose}><Icon name="close" /></button></div><form onSubmit={onSubmit}>{error&&<div className="auth-alert" role="alert"><Icon name="help"/><div><strong>Chưa lưu được</strong><span>{error}</span></div></div>}<input type="hidden" name="image" value={preview}/><div className="medicine-form-layout"><div className="medicine-image-upload" onClick={() => fileRef.current?.click()} style={{cursor:'pointer'}}><input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={handleFile} style={{display:'none'}} />{preview ? <ProductImage className="medicine-form-preview" name={medicine?.name||'Ảnh thuốc'} image={preview} strength={medicine?.strength} color={medicine?.color}/> : <ProductImage className="medicine-form-preview" name={medicine?.name||'Ảnh thuốc'} strength={medicine?.strength} color={medicine?.color}/>}<strong>{preview ? 'Đã tải ảnh lên' : 'Ảnh mặc định theo tên thuốc'}</strong><small>Chọn ảnh sản phẩm để thay ảnh minh họa</small><button type="button" onClick={(e) => { e.stopPropagation(); fileRef.current?.click() }}>{preview ? 'Chọn ảnh khác' : 'Tải ảnh sản phẩm'}</button>{imageError&&<small className="product-image-error" role="alert">{imageError}</small>}</div><div className="medicine-form-grid">
-    <label className="field"><span>Mã thuốc *</span><input name="id" defaultValue={medicine?.id} placeholder="Tự động nếu để trống" /></label><label className="field"><span>Tên thuốc *</span><input name="name" defaultValue={medicine?.name} placeholder="Ví dụ: Panadol Extra 500mg" required /></label>
+    <label className="field"><span>Mã thuốc *</span><input name="id" defaultValue={medicine?.id} placeholder="Tự động nếu để trống" readOnly={editing} title={editing ? 'Không đổi được mã thuốc đã tạo (lô, đơn hàng gắn theo mã)' : undefined} /></label><label className="field"><span>Tên thuốc *</span><input name="name" defaultValue={medicine?.name} placeholder="Ví dụ: Panadol Extra 500mg" required /></label>
     <label className="field"><span>Mã vạch / Barcode</span><input name="barcode" defaultValue={medicine?.barcode} placeholder="Để trống để dùng mã thuốc làm mã vạch nội bộ" /></label><label className="field"><span>Hoạt chất</span><input name="ingredient" defaultValue={medicine?.ingredient} placeholder="Tên hoạt chất chính" /></label>
     <label className="field"><span>Danh mục *</span><select name="category" defaultValue={medicine?.category || categories[0].name}>{categories.map(c => <option key={c.id}>{c.name}</option>)}</select></label><label className="field"><span>Nhà sản xuất</span><input name="manufacturer" defaultValue={medicine?.manufacturer} placeholder="Tên nhà sản xuất" /></label>
     <label className="field"><span>Nước sản xuất</span><input name="origin" defaultValue={medicine?.origin} placeholder="Ví dụ: Việt Nam" /></label><label className="field"><span>Đơn vị tính *</span><select name="unit" defaultValue={medicine?.unit || 'Hộp'}><option>Hộp</option><option>Chai</option><option>Tuýp</option><option>Vỉ</option><option>Gói</option><option>Viên</option></select></label>
     <label className="field"><span>Dạng bào chế</span><input name="form" defaultValue={medicine?.form} placeholder="Ví dụ: Viên nén bao phim" /></label><label className="field"><span>Hàm lượng</span><input name="strength" defaultValue={medicine?.strength} placeholder="Ví dụ: 500mg" /></label>
     <label className="field"><span>Giá nhập</span><div className="field__suffix"><input name="purchase" inputMode="numeric" defaultValue={medicine?.purchase} placeholder="0" /><span>VNĐ</span></div></label><label className="field"><span>Giá bán *</span><div className="field__suffix"><input name="price" inputMode="numeric" defaultValue={medicine?.price} placeholder="0" required /><span>VNĐ</span></div></label>
-    <label className="field"><span>Tồn kho tối thiểu</span><input name="minimum" inputMode="numeric" defaultValue={medicine?.minimum || 10} /></label><label className="field field--wide"><span>Mô tả quản lý</span><textarea name="description" defaultValue={medicine?.description} placeholder="Ghi chú ngắn về sản phẩm..." /></label>
+    <label className="field"><span>Tồn kho tối thiểu</span><input name="minimum" inputMode="numeric" defaultValue={medicine?.minimum || 10} /></label><label className="field"><span>Giảm giá sản phẩm (%)</span><input name="discount" type="number" min={0} max={90} step={1} defaultValue={medicine?.discount || 0} /></label><label className="check-field field--wide"><input type="checkbox" name="prescription" defaultChecked={medicine ? !!medicine.prescription : false} /><span>Thuốc kê đơn (Rx) — đơn online phải có đơn thuốc và được dược sĩ duyệt</span></label><label className="field field--wide"><span>Mô tả quản lý</span><textarea name="description" defaultValue={medicine?.description} placeholder="Ghi chú ngắn về sản phẩm..." /></label>
   </div></div><div className="medicine-advice-note"><Icon name="help" /><span>Chỉ nhập thông tin quản lý sản phẩm theo hồ sơ đã được phê duyệt. Không sử dụng phần mô tả để đưa ra khuyến nghị liều dùng.</span></div><div className="dialog__footer"><Button variant="secondary" onClick={onClose}>Hủy bỏ</Button><Button type="submit">{editing ? 'Lưu thay đổi' : 'Thêm thuốc'}</Button></div></form></section></div>
 }
 
@@ -254,9 +263,10 @@ function ConfirmDialog({ title, text, confirm, danger, onClose, onConfirm }: { t
 }
 
 /** Cột Excel được nhận diện khi nhập (tiêu đề dòng 1). Thiếu cột nào thì giữ giá trị cũ. */
-const IMPORT_FIELDS: Record<string, keyof Medicine> = { 'Mã sản phẩm': 'id', 'Tên thuốc': 'name', 'Danh mục': 'category', 'Đơn vị': 'unit', 'Tồn kho': 'stock', 'Giá bán (VNĐ)': 'price', 'Giá nhập (VNĐ)': 'purchase', 'Hạn sử dụng': 'expiry', 'Hoạt chất': 'ingredient', 'Nhà sản xuất': 'manufacturer', 'Mã vạch': 'barcode', 'Tồn tối thiểu': 'minimum' }
+// Tồn kho và hạn dùng không nhập từ Excel: chỉ thay đổi qua phiếu nhập kho (theo lô)
+const IMPORT_FIELDS: Record<string, keyof Medicine> = { 'Mã sản phẩm': 'id', 'Tên thuốc': 'name', 'Danh mục': 'category', 'Đơn vị': 'unit', 'Giá bán (VNĐ)': 'price', 'Giá nhập (VNĐ)': 'purchase', 'Hoạt chất': 'ingredient', 'Nhà sản xuất': 'manufacturer', 'Mã vạch': 'barcode', 'Tồn tối thiểu': 'minimum' }
 const NUMERIC_FIELDS = new Set(['stock', 'price', 'purchase', 'minimum'])
-function ImportDialog({ medicines, onClose, onImport }: { medicines: Medicine[]; onClose:()=>void; onImport:(rows:Medicine[], summary:string)=>void }) {
+function ImportDialog({ medicines, categories, onClose, onImport }: { medicines: Medicine[]; categories: string[]; onClose:()=>void; onImport:(rows:Medicine[], summary:string)=>void }) {
   const [file,setFile]=useState<File|null>(null)
   const [preview,setPreview]=useState<{rows:Medicine[];created:number;updated:number;skipped:number}|null>(null)
   const [error,setError]=useState('')
@@ -269,6 +279,8 @@ function ImportDialog({ medicines, onClose, onImport }: { medicines: Medicine[];
     try{
       const raw=await readExcelRows(picked)
       const byId=new Map(medicines.map(m=>[m.id.toLowerCase(),m]))
+      // Mã mới tăng từ số lớn nhất đang có, không trùng mã đã xóa
+      const maxNumber=Math.max(0,...medicines.map(m=>Number(m.id.replace(/\D/g,''))||0))
       let created=0,updated=0,skipped=0
       const rows:Medicine[]=[]
       for(const r of raw){
@@ -278,9 +290,9 @@ function ImportDialog({ medicines, onClose, onImport }: { medicines: Medicine[];
         const existing=patch.id?byId.get(String(patch.id).toLowerCase()):undefined
         if(existing){updated++;rows.push({...existing,...patch} as Medicine)}
         else{
-          if(!patch.name){skipped++;continue}
+          if(!patch.name||!(Number(patch.price)>0)||(categories.length>0&&!categories.includes(String(patch.category||'')))){skipped++;continue}
           created++
-          const id=String(patch.id||`MED-${String(medicines.length+created).padStart(4,'0')}`)
+          const id=String(patch.id||`MED-${String(maxNumber+created).padStart(4,'0')}`)
           rows.push({id,name:String(patch.name),barcode:String(patch.barcode||id),ingredient:'',category:'',unit:'Hộp',purchase:0,price:0,stock:0,expiry:'Chưa có lô',status:'Chưa nhập kho',manufacturer:'',origin:'',form:'',strength:'',minimum:10,description:'',color:'green',listed:true,...patch} as Medicine)
         }
       }

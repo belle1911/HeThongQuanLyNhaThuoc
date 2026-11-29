@@ -8,7 +8,7 @@ namespace PharmaSoft.Web.Shop;
 public record OrderLineRequest(string ProductId, int Quantity);
 public record PlaceOrderRequest(List<OrderLineRequest>? Items, string? Name, string? Phone, string? Address, string? Note, string? PaymentMethod, string? PromotionCode, bool PrescriptionConfirmed);
 public record CancelOrderRequest(string? Reason);
-public record PosCheckoutRequest(List<OrderLineRequest>? Items, string? CustomerId, string? PaymentMethod, double Paid, string? PromotionCode);
+public record PosCheckoutRequest(List<OrderLineRequest>? Items, string? CustomerId, string? PaymentMethod, double Paid, string? PromotionCode, string? Reference = null);
 public record OrderStatusRequest(string? Action, string? Note);
 public record ChatSendRequest(string? Text, string? CustomerId, string? DoctorId);
 public record PromotionCheckRequest(string? Code, List<OrderLineRequest>? Items, string? CustomerId);
@@ -455,6 +455,8 @@ public partial class ShopService
                 ["orderStatus"] = "Hoàn tất", ["transactionId"] = "GD" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString()[^10..],
                 ["employee"] = staff.Name, ["paid"] = payment == "Tiền mặt" ? req.Paid : total, ["change"] = payment == "Tiền mặt" ? req.Paid - total : 0,
                 ["pointsEarned"] = customer != null ? earned : 0,
+                // Nội dung chuyển khoản (mã tham chiếu trên mã QR tại quầy) để đối chiếu với sao kê ngân hàng
+                ["transferNote"] = payment != "Tiền mặt" ? VietQr.CleanContent(req.Reference) : "",
                 ["timeline"] = new JsonArray
                 {
                     new JsonObject { ["time"] = created, ["label"] = $"Thanh toán thành công tại quầy ({payment})", ["actor"] = staff.Name },
@@ -528,6 +530,9 @@ public partial class ShopService
             else
             {
                 if (!action.From.Contains(status)) return AuthResult.Fail($"Đơn đang ở trạng thái \"{status}\", không thể thực hiện thao tác này.", 409);
+                // Đơn chuyển khoản phải nhận được tiền rồi mới giao hàng
+                if (req.Action is "ship" or "complete" && Str(order, "paymentMethod") == "Chuyển khoản" && Str(order, "paymentStatus") != "Đã thanh toán")
+                    return AuthResult.Fail("Đơn chuyển khoản chưa nhận được tiền. Hãy xác nhận thanh toán trước khi giao hàng.", 409);
                 order["orderStatus"] = action.To;
                 // Giao COD thành công = đã thu tiền
                 if (req.Action == "complete" && Str(order, "paymentMethod") == "COD") order["paymentStatus"] = "Đã thanh toán";

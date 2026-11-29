@@ -229,7 +229,7 @@ function OrderWorkflow({order,busy,onAction}:{order:DemoOrder;busy:boolean;onAct
   const steps=ORDER_STEPS.filter((s,i)=>i>0||status===s||order.timeline.some(t=>t.label.includes('dược sĩ')))
   const actions:{action:OrderAction;label:string;show:boolean}[]=[
     {action:'approve-prescription',label:'Duyệt đơn thuốc',show:status==='Chờ dược sĩ kiểm tra đơn'&&can(['admin','pharmacist'])},
-    {action:'ship',label:'Bàn giao vận chuyển',show:status==='Đã tiếp nhận'&&can(['admin','pharmacist'])},
+    {action:'ship',label:'Bàn giao vận chuyển',show:status==='Đã tiếp nhận'&&(order.paymentMethod!=='Chuyển khoản'||order.paymentStatus==='Đã thanh toán')&&can(['admin','pharmacist'])},
     {action:'complete',label:'Xác nhận đã giao',show:status==='Đang giao hàng'&&can(['admin','pharmacist'])},
     {action:'confirm-payment',label:'Xác nhận đã nhận tiền',show:status!=='Đã hủy'&&order.paymentStatus!=='Đã thanh toán'&&order.paymentMethod!=='COD'&&can(['admin','pharmacist'])},
     {action:'confirm-refund',label:'Xác nhận đã hoàn tiền',show:order.paymentStatus==='Chờ hoàn tiền'&&can(['admin','pharmacist'])},

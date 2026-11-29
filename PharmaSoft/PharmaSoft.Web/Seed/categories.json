@@ -47,5 +47,19 @@
     "count": 74,
     "description": "Thuốc kê đơn tim mạch và huyết áp",
     "status": "Tạm ẩn"
+  },
+  {
+    "id": "DM008",
+    "name": "Gan – Mật",
+    "count": 0,
+    "description": "Thuốc và sản phẩm hỗ trợ chức năng gan, mật",
+    "status": "Đang sử dụng"
+  },
+  {
+    "id": "DM009",
+    "name": "Thiết bị y tế",
+    "count": 0,
+    "description": "Khẩu trang, dụng cụ và vật tư y tế",
+    "status": "Đang sử dụng"
   }
 ]
