@@ -105,7 +105,7 @@ export function Dashboard({ onNavigate }: { onNavigate: (route: string) => void 
     { title: 'Thuốc sắp hết hạn', count: inv.near, detail: 'Hết hạn trong vòng 90 ngày', tone: 'orange', icon: 'calendar' as IconName, route: 'Kiểm kê kho', action: 'Xem hạn dùng' },
     { title: 'Thuốc đã hết hạn', count: inv.expired, detail: 'Cần xử lý và lập phiếu hủy', tone: 'red', icon: 'close' as IconName, route: 'Xuất hàng', action: 'Xử lý ngay' },
     { title: 'Hóa đơn chưa thanh toán', count: unpaid.length, detail: `Tổng giá trị ${money(unpaid.reduce((s, x) => s + x.total, 0))}`, tone: 'purple', icon: 'invoice' as IconName, route: 'Hóa đơn', action: 'Đối soát' },
-    { title: 'Phiếu nhập chờ xác nhận', count: pendingReceipts.length, detail: `${pendingIssues.length} phiếu xuất chờ duyệt`, tone: 'blue', icon: 'download' as IconName, route: 'Nhập hàng', action: 'Duyệt phiếu' },
+    { title: 'Phiếu nhập chờ xác nhận', count: pendingReceipts.length, detail: pendingIssues.length ? `Ngoài ra còn ${pendingIssues.length} phiếu xuất chờ duyệt` : `${pendingReceipts.length} phiếu nhập đang chờ`, tone: 'blue', icon: 'download' as IconName, route: 'Nhập hàng', action: 'Duyệt phiếu' },
   ]
   const alertTotal = alerts.reduce((s, a) => s + a.count, 0)
 
