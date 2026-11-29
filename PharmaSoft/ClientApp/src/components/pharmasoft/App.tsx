@@ -314,7 +314,7 @@ function ManagementApp({ user, onLogout, onUserChange }: { user: SessionUser; on
 }
 
 function LoadingScreen({ title, text }: { title: string; text: string }) {
-  return <div className="auth-shell"><section className="auth-panel"><div className="auth-step-icon"><span className="spinner" /></div><div className="auth-heading centered"><h2>{title}</h2><p>{text}</p></div></section></div>
+  return <div className="auth-shell auth-shell--single"><section className="auth-panel"><div className="auth-step-icon"><span className="spinner" /></div><div className="auth-heading centered"><h2>{title}</h2><p>{text}</p></div></section></div>
 }
 
 export default function App() {
@@ -362,6 +362,6 @@ export default function App() {
   if (status === 'checking') return <LoadingScreen title="Đang kiểm tra phiên đăng nhập" text="PHARMASOFT đang chuẩn bị không gian làm việc của bạn." />
   if (status === 'signedOut' || !session) return <AuthScreen onAuthenticated={authenticated} />
   if (status === 'loading') return <LoadingScreen title="Đang tải dữ liệu" text={`Xin chào ${session.name}, hệ thống đang tải dữ liệu theo quyền ${session.roleLabel}.`} />
-  if (status === 'error') return <div className="auth-shell"><section className="auth-panel"><div className="auth-heading centered"><h2>Không tải được dữ liệu</h2><p>{loadError}</p></div><div style={{display:'flex',gap:8,justifyContent:'center'}}><Button onClick={() => void enter(session)}>Thử lại</Button><Button variant="secondary" onClick={() => void logout()}>Đăng xuất</Button></div></section></div>
+  if (status === 'error') return <div className="auth-shell auth-shell--single"><section className="auth-panel"><div className="auth-heading centered"><h2>Không tải được dữ liệu</h2><p>{loadError}</p></div><div style={{display:'flex',gap:8,justifyContent:'center'}}><Button onClick={() => void enter(session)}>Thử lại</Button><Button variant="secondary" onClick={() => void logout()}>Đăng xuất</Button></div></section></div>
   return <DemoCommerceProvider user={session}><ManagementApp key={session.id + session.role} user={session} onLogout={() => void logout()} onUserChange={userChanged} /></DemoCommerceProvider>
 }
