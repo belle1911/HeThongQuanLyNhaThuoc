@@ -155,3 +155,12 @@ test('Excel: có cột cho Tồn kho, phiếu Kho, Tài khoản, Nhật ký; tà
   }
   assert.ok(!ACCOUNT_COLUMNS.some(c => /pass|token|hash/i.test(c.key)))
 })
+
+test('Seed: 12 thuốc đều có ảnh và file ảnh tồn tại', () => {
+  const products = JSON.parse(readFileSync(new URL('../../../PharmaSoft.Web/Seed/products.json', import.meta.url), 'utf8'))
+  assert.strictEqual(products.length, 12)
+  for (const p of products) {
+    assert.strictEqual(p.image, `/products/${p.id}.svg`)
+    assert.ok(readFileSync(new URL(`../../public${p.image}`, import.meta.url), 'utf8').includes('<svg'))
+  }
+})
