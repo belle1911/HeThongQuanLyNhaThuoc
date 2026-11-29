@@ -1,6 +1,7 @@
 import { readCollection, reload, useCollection, usePersistentState } from '@/lib/persist'
 import { api, errorMessage } from '@/lib/api'
 import { todayVN } from '@/lib/today'
+import { chatSide, type ChatParty } from '@/lib/chat'
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Badge, Button, Icon } from './App'
 import { ProductImage } from './ProductImage'
@@ -308,7 +309,7 @@ function CustomerChat({messages,doctors}:{messages:LiveMessage[];doctors:Doctor[
     <section className="live-chat-main">
       <header className="live-chat-header"><span className={`doctor-avatar ${doctor.color}`}>{doctor.initials}<i className={doctor.status==='Đang trực tuyến'?'online':'offline'}/></span><div><strong>{doctor.name}</strong><small>{doctor.specialty} • {doctor.status}</small></div></header>
       <div className="live-disclaimer"><Icon name="help"/><span>Dược sĩ tư vấn cách dùng thuốc, không thay thế chẩn đoán của bác sĩ. Trường hợp khẩn cấp hãy gọi 115.</span></div>
-      <LiveMessages messages={messages} bottom={bottom} replyInitials={doctor.initials}/>
+      <LiveMessages messages={messages} bottom={bottom} viewer="customer" otherInitials={doctor.initials}/>
       <form className="live-composer" onSubmit={send}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Nhập tin nhắn cho dược sĩ..." maxLength={2000}/><button className="send-button" disabled={!input.trim()||sending}><Icon name="chevron"/></button>{error&&<small className="form-error">{error}</small>}</form>
     </section>
   </div>
@@ -346,12 +347,13 @@ function PharmacistDesk({messages,userName,userInitials}:{messages:LiveMessage[]
     <section className="doctor-reply-panel">{active?<>
       <header className="doctor-patient-header"><span className="doctor-avatar blue">{initialsOf(active.customerName)}</span><div><strong>{active.customerName}</strong><small>Mã khách hàng {active.customerId}</small></div></header>
       <div className="patient-info-strip"><div><small>SỐ TIN NHẮN</small><strong>{active.messages.length}</strong></div><div><small>BẮT ĐẦU</small><strong>{active.messages[0].date||'—'}</strong></div><div><small>TRẠNG THÁI</small><strong>{active.waiting>0?`Chờ phản hồi (${active.waiting})`:'Đã phản hồi'}</strong></div></div>
-      <LiveMessages messages={active.messages} bottom={bottom} replyInitials={mine}/>
+      <LiveMessages messages={active.messages} bottom={bottom} viewer="doctor" otherInitials={initialsOf(active.customerName)}/>
       <form className="live-composer doctor-compose" onSubmit={send}><input value={input} onChange={e=>setInput(e.target.value)} placeholder={`Trả lời ${active.customerName}...`} maxLength={2000}/><button className="send-button" disabled={!input.trim()||sending}><Icon name="chevron"/></button>{error&&<small className="form-error">{error}</small>}</form>
     </>:<div className="conversation-ended"><Icon name="check"/><div><strong>Chưa có cuộc trò chuyện</strong><span>Khi khách hàng nhắn tin, cuộc trò chuyện sẽ hiện ở đây.</span></div></div>}</section>
   </div>
 }
 
-function LiveMessages({messages,bottom,replyInitials}:{messages:LiveMessage[];bottom:React.RefObject<HTMLDivElement|null>;replyInitials:string}){
-  return <div className="live-messages">{messages.length===0&&<div className="chat-date-divider"><span>Hãy gửi tin nhắn đầu tiên</span></div>}{messages.map((message,i)=>{const date=message.date||todayVN();const showDate=i===0||(messages[i-1].date||todayVN())!==date;return <div key={message.id}>{showDate&&<div className="chat-date-divider"><span>{date===todayVN()?`Hôm nay, ${date}`:date}</span></div>}<div className={`live-message ${message.sender}`}>{message.sender==='doctor'&&<span className="doctor-avatar small green" title={message.staffName}>{message.staffName?initialsOf(message.staffName):replyInitials}</span>}<div><div>{message.text}</div><time>{message.time}{message.sender==='customer'&&<Icon name="check" size={11}/>}</time></div></div></div>})}<div ref={bottom}/></div>
+/** viewer = người đang xem: tin của mình bên phải (nền xanh), tin người kia bên trái kèm ảnh đại diện. */
+function LiveMessages({messages,bottom,viewer,otherInitials}:{messages:LiveMessage[];bottom:React.RefObject<HTMLDivElement|null>;viewer:ChatParty;otherInitials:string}){
+  return <div className="live-messages">{messages.length===0&&<div className="chat-date-divider"><span>Hãy gửi tin nhắn đầu tiên</span></div>}{messages.map((message,i)=>{const date=message.date||todayVN();const showDate=i===0||(messages[i-1].date||todayVN())!==date;const side=chatSide(message.sender,viewer);const avatar=message.sender==='doctor'?(message.staffName?initialsOf(message.staffName):otherInitials):(message.customerName?initialsOf(message.customerName):otherInitials);return <div key={message.id}>{showDate&&<div className="chat-date-divider"><span>{date===todayVN()?`Hôm nay, ${date}`:date}</span></div>}<div className={`live-message ${side}`}>{side==='theirs'&&<span className={`doctor-avatar small ${message.sender==='doctor'?'green':'blue'}`} title={message.sender==='doctor'?message.staffName:message.customerName}>{avatar}</span>}<div><div>{message.text}</div><time>{message.time}{side==='mine'&&<Icon name="check" size={11}/>}</time></div></div></div>})}<div ref={bottom}/></div>
 }

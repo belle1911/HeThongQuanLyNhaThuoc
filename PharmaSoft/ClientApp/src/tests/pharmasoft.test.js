@@ -176,3 +176,14 @@ test('Kho: tỷ lệ tồn theo kho tính từ dữ liệu, tổng đúng 100%',
   assert.strictEqual(s.reduce((a, b) => a + b.pct, 0), 100)
   assert.deepStrictEqual(warehouseShares([]), [])
 })
+
+import { chatSide } from '../lib/chat.ts'
+
+test('Chat dược sĩ: tin của người đang xem nằm bên phải, tin người kia bên trái', () => {
+  // Khách hàng xem: tin khách gửi là của mình
+  assert.strictEqual(chatSide('customer', 'customer'), 'mine')
+  assert.strictEqual(chatSide('doctor', 'customer'), 'theirs')
+  // Dược sĩ xem: tin dược sĩ trả lời là của mình
+  assert.strictEqual(chatSide('doctor', 'doctor'), 'mine')
+  assert.strictEqual(chatSide('customer', 'doctor'), 'theirs')
+})
