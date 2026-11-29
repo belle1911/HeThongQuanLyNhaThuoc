@@ -61,11 +61,14 @@
 
 | Nhóm nhỏ | Thành viên |
 |---|---|
-| Nhóm 8-1 | Tống Phước Bình (24DH110200), Hoàng Lê Bảo Linh (24DH110190) |
-| Nhóm 8-2 | Đặng Huỳnh Hậu (24DH113513), Nguyễn Minh Thư (24DH113438) |
-| Nhóm 8-3 | Nguyễn Thị Khánh Uyên (24DH112109), Hoàng Hồng Minh Anh (24DH112475) |
+| Nhóm 8-1 | Tống Phước Bình (24DH110200), Hoàng Lê Bảo Linh (24DH110190), Nguyễn Thị Khánh Uyên (24DH112109) |
+| Nhóm 8-2 | Đặng Huỳnh Hậu (24DH113513), Nguyễn Minh Thư (24DH113438), Hoàng Hồng Minh Anh (24DH112475) |
 
-Mỗi nhóm nhỏ làm **một báo cáo riêng** với tên đề tài riêng theo phần việc (ví dụ: Xây dựng giao diện, Xây dựng Backend, ...). Nội dung báo cáo bám theo phần chia nhỏ của nhóm đó.
+Mỗi nhóm nhỏ làm **một báo cáo riêng** với tên đề tài riêng theo phần việc. Nội dung báo cáo bám theo phần chia nhỏ của nhóm đó:
+- **8-1:** Phân tích yêu cầu, xây dựng Backend, API và cơ sở dữ liệu (kèm SRS/Backlog, kiểm thử API, triển khai Render).
+- **8-2:** Thiết kế giao diện trên Figma và xây dựng Frontend (kèm kiểm thử giao diện, hướng dẫn sử dụng, triển khai Vercel).
+
+Báo cáo nằm ở `CNPMNC/BaoCaoCuoiKy/` (Word + PDF), hướng dẫn chung cho cả nhóm: `CNPMNC/BaoCaoCuoiKy/HUONG_DAN_BAO_CAO_NHOM8.md`.
 
 ## Yêu cầu báo cáo cuối kỳ (tóm tắt từ file của giảng viên)
 
