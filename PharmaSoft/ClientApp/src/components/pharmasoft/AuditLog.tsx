@@ -19,6 +19,7 @@ const collectionLabel: Record<string, string> = {
   'inventory-transfers': 'Điều chuyển', 'inventory-stocktakes': 'Kiểm kê', 'pos-products': 'Sản phẩm bán hàng',
   'pos-customers': 'Khách hàng bán hàng', notices: 'Thông báo', 'live-chat': 'Chat bác sĩ',
   'partners-supplier': 'Nhà cung cấp', 'partners-customer': 'Khách hàng', 'partners-employee': 'Nhân viên',
+  products: 'Thuốc', orders: 'Đơn hàng', doctors: 'Bác sĩ', 'chatbot-medicines': 'Dữ liệu chatbot',
 }
 const labelOf = (c: string) => {
   const [base, sub] = c.split('.')

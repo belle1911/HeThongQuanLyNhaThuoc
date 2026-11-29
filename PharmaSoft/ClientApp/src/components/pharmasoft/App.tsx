@@ -117,6 +117,28 @@ const pageDescriptions: Record<string, string> = {
   'Quản lý tài khoản': 'Quản lý người dùng, vai trò và quyền truy cập hệ thống.',
   'Hồ sơ cá nhân': 'Thông tin tài khoản và phạm vi quyền truy cập của bạn.',
   'Nhật ký hoạt động': 'Lịch sử thêm, sửa, xóa dữ liệu được ghi lại trên máy chủ.',
+  'Tổng quan': 'Theo dõi hoạt động kinh doanh và vận hành trong ngày hôm nay.',
+  'Quản lý thuốc': 'Thêm, sửa, tìm kiếm thuốc; theo dõi giá, tồn kho và hạn sử dụng.',
+  'Danh mục thuốc': 'Phân nhóm thuốc để tra cứu, bán hàng và báo cáo dễ dàng hơn.',
+  'Nhà cung cấp': 'Thông tin liên hệ và lịch sử giao dịch với nhà cung cấp.',
+  'Khách hàng': 'Hồ sơ khách hàng thành viên, điểm tích lũy và lịch sử mua hàng.',
+  'Nhân viên': 'Danh sách nhân viên nhà thuốc, chức vụ và trạng thái làm việc.',
+  'Cửa hàng thuốc': 'Tìm thuốc theo tên hoặc hoạt chất, xem tồn kho và đặt hàng trực tuyến.',
+  'Giỏ hàng': 'Kiểm tra sản phẩm, áp mã khuyến mãi và đặt hàng.',
+  'Đơn hàng & Hóa đơn': 'Theo dõi trạng thái đơn hàng và xem lại hóa đơn đã mua.',
+  'Bán hàng': 'Bán thuốc tại quầy: quét mã vạch, tính tiền, áp khuyến mãi và in hóa đơn.',
+  'Hóa đơn': 'Tra cứu, in hóa đơn, xử lý đơn online và yêu cầu trả hàng.',
+  'Quản lý kho': 'Tồn kho theo lô, chứng từ nhập – xuất – điều chuyển và hạn sử dụng.',
+  'Nhập hàng': 'Lập và xác nhận phiếu nhập kho từ nhà cung cấp.',
+  'Xuất hàng': 'Lập và duyệt phiếu xuất kho, xuất hủy thuốc hết hạn.',
+  'Kiểm kê kho': 'Ghi nhận số lượng thực tế và duyệt chênh lệch tồn kho.',
+  'Khuyến mãi': 'Tạo mã giảm giá, theo dõi lượt dùng và thời gian áp dụng.',
+  'Báo cáo – Thống kê': 'Báo cáo doanh thu, tồn kho, khách hàng, nhân viên; xuất Excel và in.',
+  'Chatbot tư vấn thuốc': 'Hỏi đáp nhanh về thuốc, liều dùng và lưu ý khi sử dụng.',
+  'Chat bác sĩ': 'Trao đổi trực tiếp với bác sĩ để được tư vấn sức khỏe.',
+  'Thông báo': 'Thông báo về đơn hàng, khuyến mãi và cảnh báo kho.',
+  'Cài đặt hệ thống': 'Thông tin nhà thuốc, bảo mật, sao lưu và nhật ký hệ thống.',
+  'Tài liệu bàn giao': 'Tài liệu kỹ thuật: cơ sở dữ liệu, API và kịch bản kiểm thử.',
 }
 
 type Notice = { customerId?: string; id: number | string; title: string; description: string; time?: string; date?: string; read: boolean; tone?: string }
@@ -256,7 +278,7 @@ function ManagementApp({ user, onLogout, onUserChange }: { user: SessionUser; on
     <main className="main">
       <header className="topbar">
         <button className="icon-button mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Mở menu"><Icon name="menu" /></button>
-        <GlobalSearch role={user.role} menus={user.menus} onOpen={navigate} /><button className="scan-launch-button" onClick={()=>{setScanMessage('');setScanOpen(true)}} aria-label="Quét QR hoặc mã vạch"><Icon name="scan"/><span>Quét mã</span></button>
+        <GlobalSearch role={user.role} menus={user.menus} onOpen={navigate} />{user.role!=='customer'&&<button className="scan-launch-button" onClick={()=>{setScanMessage('');setScanOpen(true)}} aria-label="Quét QR hoặc mã vạch"><Icon name="scan"/><span>Quét mã</span></button>}
         <div className="topbar__actions">
           <div className="popover-wrap">
             <button className="icon-button notification-button" onClick={() => { setNotificationsOpen(!notificationsOpen); setProfileOpen(false) }} aria-label="Thông báo"><Icon name="bell" />{unreadNotices.length > 0 && <span aria-label={`${unreadNotices.length} thông báo chưa đọc`}>{unreadNotices.length > 99 ? '99+' : unreadNotices.length}</span>}</button>
