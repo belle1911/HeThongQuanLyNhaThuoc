@@ -787,7 +787,8 @@ button.popover__footer { width: 100%; border: 0; background: transparent; }
 .order-workflow__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .order-workflow__head small { display: block; color: #7d8b83; font-size: 14px; font-weight: 700; letter-spacing: .06em; }
 .order-workflow__head strong { display: block; font-size: 17px; }
-.order-workflow__head span { color: #66746c; font-size: 14px; }
+/* Chỉ dòng thông tin và chữ mờ; không áp vào chữ trong nút (Button bọc chữ bằng span) */
+.order-workflow__head > div > span { color: #66746c; font-size: 14px; }
 .order-workflow__actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .order-workflow__steps { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; flex-wrap: wrap; }
 .order-workflow__steps li { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: #edf2ef; color: #7d8b83; font-size: 14px; }
