@@ -164,3 +164,15 @@ test('Seed: 12 thuốc đều có ảnh và file ảnh tồn tại', () => {
     assert.ok(readFileSync(new URL(`../../public${p.image}`, import.meta.url), 'utf8').includes('<svg'))
   }
 })
+
+import { warehouseShares } from '../lib/inventory.ts'
+
+test('Kho: tỷ lệ tồn theo kho tính từ dữ liệu, tổng đúng 100%', () => {
+  const s = warehouseShares([
+    { warehouse: 'Kho trung tâm', quantity: 438 }, { warehouse: 'Kho chi nhánh 02', quantity: 67 }, { warehouse: 'Kho cách ly', quantity: 24 },
+  ])
+  assert.deepStrictEqual(s.map(x => x.name), ['Kho trung tâm', 'Kho chi nhánh 02', 'Kho cách ly'])
+  assert.deepStrictEqual(s.map(x => x.pct), [83, 13, 4])
+  assert.strictEqual(s.reduce((a, b) => a + b.pct, 0), 100)
+  assert.deepStrictEqual(warehouseShares([]), [])
+})
