@@ -129,9 +129,17 @@ public class AuthService
             _log.LogInformation("Khởi tạo {Count} tài khoản từ {Source}", _users.Count, legacy != null ? "dữ liệu cũ" : "Seed/users.json");
         }
 
-        var changed = false;
+        // Bỏ vai trò Quản lý cửa hàng, Thu ngân, Bác sĩ: xóa tài khoản mẫu của các vai trò này, tài khoản khác chuyển sang vai trò thay thế
+        var changed = _users.RemoveAll(u => Roles.Legacy.ContainsKey(u.Role) && Roles.RemovedDemoUsernames.Contains(u.Username)) > 0;
         foreach (var u in _users)
         {
+            if (Roles.Legacy.TryGetValue(u.Role, out var replacement))
+            {
+                _log.LogInformation("Chuyển tài khoản {User} từ vai trò {Old} sang {New}", u.Username, u.Role, replacement);
+                u.Role = replacement;
+                u.TokenVersion++;
+                changed = true;
+            }
             if (!string.IsNullOrEmpty(u.LegacyPassword))
             {
                 u.PasswordHash = PasswordHasher.Hash(u.LegacyPassword);

@@ -37,6 +37,8 @@ public static class CollectionView
             "pos-customers" => list.Where(c => phone.Length > 0 && Digits(c?["phone"]?.ToString()) == phone),
             // Thông báo riêng của khách hàng hoặc thông báo chung cho mọi người
             "notices" => list.Where(n => n?["customerId"]?.ToString() == user.Id || n?["audience"]?.ToString() == "all"),
+            // Chat dược sĩ: chỉ cuộc trò chuyện của chính khách hàng
+            "live-chat" => list.Where(m => m?["customerId"]?.ToString() == user.Id),
             _ => list,
         };
         return new JsonArray(rows.Select(r => r is JsonNode n && n.Parent != null ? n.DeepClone() : r).ToArray()).ToJsonString();

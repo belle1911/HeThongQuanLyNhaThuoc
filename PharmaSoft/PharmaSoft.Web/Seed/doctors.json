@@ -1,17 +1,17 @@
 [
   {
     "id": 1,
-    "name": "BS. Nguyễn Hoàng Anh",
-    "initials": "HA",
-    "specialty": "Nội tổng quát",
-    "experience": "12 năm kinh nghiệm",
+    "name": "Lê Hoàng Nam",
+    "initials": "HN",
+    "specialty": "Dược sĩ tư vấn tại nhà thuốc",
+    "experience": "8 năm kinh nghiệm",
     "status": "Đang trực tuyến",
     "next": "Có thể trao đổi ngay",
     "color": "green"
   },
   {
     "id": 2,
-    "name": "BS. Trần Minh Châu",
+    "name": "DS. Trần Minh Châu",
     "initials": "MC",
     "specialty": "Dược lâm sàng",
     "experience": "9 năm kinh nghiệm",
@@ -21,9 +21,9 @@
   },
   {
     "id": 3,
-    "name": "BS. Lê Thùy Dương",
+    "name": "DS. Lê Thùy Dương",
     "initials": "TD",
-    "specialty": "Nhi khoa",
+    "specialty": "Tư vấn thuốc cho trẻ em",
     "experience": "10 năm kinh nghiệm",
     "status": "Đang bận",
     "next": "Rảnh sau khoảng 15 phút",
@@ -31,9 +31,9 @@
   },
   {
     "id": 4,
-    "name": "BS. Phạm Quốc Việt",
+    "name": "DS. Phạm Quốc Việt",
     "initials": "QV",
-    "specialty": "Da liễu",
+    "specialty": "Tư vấn dược mỹ phẩm",
     "experience": "15 năm kinh nghiệm",
     "status": "Ngoại tuyến",
     "next": "Trực tuyến lúc 18:00",

@@ -8,11 +8,9 @@ import { readCollection, useCollection } from '@/lib/persist'
 import { nowTimeVN, todayISO, vnToISO } from '@/lib/today'
 
 const content={
-  pharmacist:{title:'Bảng điều hành dược sĩ',subtitle:'Theo dõi thuốc, khách hàng và hoạt động tư vấn trong ca.',stats:[['Thuốc cần kiểm tra','12','archive','amber'],['Khách hàng hôm nay','48','customers','blue'],['Đơn đã xử lý','72','invoice','green'],['Cảnh báo hạn dùng','8','calendar','orange']],tasks:[['Kiểm tra thuốc sắp hết','Quản lý thuốc'],['Mở quầy bán hàng','Bán hàng'],['Tra cứu thuốc','Chatbot tư vấn thuốc']]},
-  cashier:{title:'Bảng điều hành thu ngân',subtitle:'Quản lý giao dịch bán hàng và thanh toán trong ca.',stats:[['Doanh thu ca','18.640.000 VNĐ','activity','green'],['Đơn đã thanh toán','86','invoice','blue'],['Chưa thanh toán','3','help','amber'],['Khách hàng đã lưu','12','customers','purple']],tasks:[['Bắt đầu bán hàng','Bán hàng'],['Kiểm tra hóa đơn','Hóa đơn'],['Tra cứu khách hàng','Khách hàng']]},
+  pharmacist:{title:'Bảng điều hành dược sĩ',subtitle:'Theo dõi thuốc, bán hàng, thu tiền và tư vấn khách hàng trong ca.',stats:[['Thuốc cần kiểm tra','12','archive','amber'],['Khách hàng hôm nay','48','customers','blue'],['Đơn đã xử lý','72','invoice','green'],['Cảnh báo hạn dùng','8','calendar','orange']],tasks:[['Kiểm tra thuốc sắp hết','Quản lý thuốc'],['Mở quầy bán hàng','Bán hàng'],['Trả lời chat khách hàng','Chat dược sĩ']]},
   warehouse:{title:'Bảng điều hành kho',subtitle:'Theo dõi nhập, xuất, kiểm kê và cảnh báo tồn kho.',stats:[['Phiếu nhập chờ xác nhận','4','download','blue'],['Phiếu xuất chờ duyệt','3','box','purple'],['Sản phẩm sắp hết','12','archive','amber'],['Lô sắp hết hạn','8','calendar','orange']],tasks:[['Tạo phiếu nhập','Nhập hàng'],['Tạo phiếu xuất','Xuất hàng'],['Bắt đầu kiểm kê','Kiểm kê kho']]},
-  doctor:{title:'Bảng điều hành bác sĩ',subtitle:'Theo dõi hội thoại tư vấn với khách hàng.',stats:[['Tin nhắn chờ phản hồi','0','bell','amber'],['Tổng tin nhắn','0','doctor','green'],['Tin nhắn khách hàng','0','customers','blue'],['Phản hồi của bác sĩ','0','check','purple']],tasks:[['Mở cổng bác sĩ','Chat bác sĩ'],['Xem thông báo','Thông báo'],['Xem hồ sơ của tôi','Hồ sơ cá nhân']]},
-  customer:{title:'Xin chào',subtitle:'Mua thuốc, theo dõi đơn hàng và trao đổi với dược sĩ, bác sĩ.',stats:[['Điểm tích lũy','2.840','percent','green'],['Hạng thành viên','Vàng','shield','amber'],['Hóa đơn gần đây','6','invoice','blue'],['Thông báo mới','2','bell','purple']],tasks:[['Tra cứu thuốc','Chatbot tư vấn thuốc'],['Chat với bác sĩ','Chat bác sĩ'],['Xem hồ sơ của tôi','Hồ sơ cá nhân']]},
+  customer:{title:'Xin chào',subtitle:'Mua thuốc, theo dõi đơn hàng và trao đổi với dược sĩ.',stats:[['Điểm tích lũy','2.840','percent','green'],['Hạng thành viên','Vàng','shield','amber'],['Hóa đơn gần đây','6','invoice','blue'],['Thông báo mới','2','bell','purple']],tasks:[['Tra cứu thuốc','Chatbot tư vấn thuốc'],['Chat với dược sĩ','Chat dược sĩ'],['Xem hồ sơ của tôi','Hồ sơ cá nhân']]},
 }
 type CommerceData=ReturnType<typeof useDemoCommerce>
 /** Giá trị thật cho các ô thống kê, theo nhãn của ô. */
@@ -20,22 +18,13 @@ function liveStats(user:SessionUser,products:CommerceData['products'],orders:Com
   const today=todayISO()
   const active=orders.filter(o=>o.orderStatus!=='Đã hủy')
   const todayOrders=active.filter(o=>vnToISO(o.createdAt)===today)
-  const isPaid=(o:CommerceData['orders'][number])=>o.paymentStatus==='Đã thanh toán'||o.paymentStatus==='Hoàn tiền một phần'
   const lowStock=products.filter(p=>!isExpired(p.expiry)&&p.stock<p.minimum).length
   const expiryWarnings=products.filter(p=>['Đã hết hạn','Sắp hết hạn'].includes(deriveStatus(p))).length
-  const money=(v:number)=>`${Math.round(v).toLocaleString('vi-VN')} VNĐ`
   if(user.role==='pharmacist')return{
     'Thuốc cần kiểm tra':String(lowStock),
     'Khách hàng hôm nay':String(new Set(todayOrders.map(o=>o.customerId)).size),
     'Đơn đã xử lý':String(todayOrders.length),
     'Cảnh báo hạn dùng':String(expiryWarnings),
-  }
-  if(user.role==='cashier')return{
-    // Doanh thu ca = các đơn POS hôm nay do chính thu ngân này bán
-    'Doanh thu ca':money(todayOrders.filter(o=>o.employee===user.name&&isPaid(o)).reduce((sum,o)=>sum+o.total,0)),
-    'Đơn đã thanh toán':String(todayOrders.filter(isPaid).length),
-    'Chưa thanh toán':String(active.filter(o=>['Chưa thanh toán','Chờ xác nhận'].includes(o.paymentStatus)).length),
-    'Khách hàng đã lưu':String(readCollection<unknown[]>('pos-customers',[]).length),
   }
   if(user.role==='warehouse'){
     const receipts=readCollection<Array<{status:string}>>('inventory-receipts',[])
@@ -47,16 +36,6 @@ function liveStats(user:SessionUser,products:CommerceData['products'],orders:Com
       'Phiếu xuất chờ duyệt':String(issues.filter(r=>r.status==='Chờ duyệt').length),
       'Sản phẩm sắp hết':String(lowStock),
       'Lô sắp hết hạn':String(nearExpiry),
-    }
-  }
-  if(user.role==='doctor'){
-    const messages=readCollection<Array<{sender:string}>>('live-chat',[])
-    const lastDoctor=messages.map(m=>m.sender).lastIndexOf('doctor')
-    return{
-      'Tin nhắn chờ phản hồi':String(messages.slice(lastDoctor+1).filter(m=>m.sender==='customer').length),
-      'Tổng tin nhắn':String(messages.length),
-      'Tin nhắn khách hàng':String(messages.filter(m=>m.sender==='customer').length),
-      'Phản hồi của bác sĩ':String(messages.filter(m=>m.sender==='doctor').length),
     }
   }
   if(user.role==='customer'){

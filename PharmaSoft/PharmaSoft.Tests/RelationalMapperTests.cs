@@ -49,8 +49,8 @@ public class RelationalMapperTests
         Assert.Empty(s.Warnings);                          // không nhóm nào bị bỏ qua vì lỗi
         Assert.Equal(12, s["medicines"].Rows.Count);
         Assert.Equal(7, s["orders"].Rows.Count);          // 6 hóa đơn + 2 đơn online, HD250624-0186 trùng nên gộp 1
-        Assert.Equal(7, s["roles"].Rows.Count);
-        Assert.Equal(7, s["users"].Rows.Count);
+        Assert.Equal(4, s["roles"].Rows.Count);           // admin, pharmacist, warehouse, customer
+        Assert.Equal(4, s["users"].Rows.Count);
         Assert.Equal(5, s["employees"].Rows.Count);
         Assert.Equal(4, s["doctors"].Rows.Count);
         Assert.Equal(6, s["promotions"].Rows.Count);

@@ -284,7 +284,7 @@ public static class RelationalMapper
             Each(Collection("doctors"), d =>
             {
                 var name = S(d, "name") ?? "Bác sĩ";
-                long? user = _userByName.TryGetValue(Norm(name), out var u) && _userRole.GetValueOrDefault(u) == Roles.Doctor && used.Add(u) ? u : null;
+                long? user = _userByName.TryGetValue(Norm(name), out var u) && _userRole.GetValueOrDefault(u) == Roles.Pharmacist && used.Add(u) ? u : null;
                 var years = Digits(S(d, "experience"));
                 var id = NextId("doctors");
                 _t["doctors"].Add(id, user, Trunc(S(d, "specialty"), 150), years.Length is > 0 and <= 3 ? int.Parse(years) : null,
@@ -639,11 +639,13 @@ public static class RelationalMapper
         {
             var messages = Collection("live-chat");
             if (messages.Count == 0) return;
-            var customer = _customerByUser.Values.Cast<long?>().FirstOrDefault() ?? (_t["customers"].Rows.Count > 0 ? 1 : null);
-            foreach (var group in messages.GroupBy(m => S(m, "doctorId") ?? ""))
+            var fallbackCustomer = _customerByUser.Values.Cast<long?>().FirstOrDefault() ?? (_t["customers"].Rows.Count > 0 ? 1 : null);
+            // Mỗi khách hàng (customerId) với một dược sĩ tư vấn (doctorId) là một cuộc trò chuyện
+            foreach (var group in messages.GroupBy(m => (Customer: S(m, "customerId") ?? "", Doctor: S(m, "doctorId") ?? "")))
             {
-                var doctor = _doctorBySource.TryGetValue(group.Key, out var d) ? d : _t["doctors"].Rows.Count > 0 ? 1 : (long?)null;
-                if (customer == null || doctor == null) return;
+                var customer = _userBySource.TryGetValue(group.Key.Customer, out var cu) && _customerByUser.TryGetValue(cu, out var cid) ? cid : fallbackCustomer;
+                var doctor = _doctorBySource.TryGetValue(group.Key.Doctor, out var d) ? d : _t["doctors"].Rows.Count > 0 ? 1 : (long?)null;
+                if (customer == null || doctor == null) continue;
                 var conv = NextId("chat_conversations");
                 var list = group.ToList();
                 _t["chat_conversations"].Add(conv, "DOCTOR", customer, doctor, "OPEN", TimeToday(S(list[0], "time")));

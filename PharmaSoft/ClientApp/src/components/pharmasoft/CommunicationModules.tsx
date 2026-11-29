@@ -1,13 +1,26 @@
-import { readCollection, useCollection, usePersistentState } from '@/lib/persist'
+import { readCollection, reload, useCollection, usePersistentState } from '@/lib/persist'
+import { api, errorMessage } from '@/lib/api'
 import { todayVN } from '@/lib/today'
-import { FormEvent, useEffect, useRef, useState } from 'react'
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Badge, Button, Icon } from './App'
 import { ProductImage } from './ProductImage'
 
 type ChatMessage={id:number;sender:'user'|'bot';text:string;time:string;products?:Medicine[];error?:boolean;doctorReferral?:boolean}
 type Medicine={id:string;name:string;category:string;price:string;stock:number;unit:string;expiry:string;ingredient:string;color:string;prescription?:boolean;usage?:string;precautions?:string}
-/** Dữ liệu tra cứu của chatbot lấy từ máy chủ (collection "chatbot-medicines") */
-const chatMedicines=()=>readCollection<Medicine[]>('chatbot-medicines',[])
+type LiveProduct={id:string;name:string;category:string;price:number;stock:number;unit:string;expiry:string;prescription?:boolean;listed?:boolean;discontinued?:boolean}
+/**
+ * Dữ liệu tra cứu của chatbot: hướng dẫn dùng thuốc lấy từ collection "chatbot-medicines",
+ * còn tên, giá, tồn kho, hạn dùng, kê đơn luôn lấy từ danh sách thuốc thật ("products") để không bị lệch.
+ * Thuốc đã ngừng bán (hoặc khách hàng không được thấy) thì không gợi ý.
+ */
+const chatMedicines=():Medicine[]=>{
+  const live=readCollection<LiveProduct[]>('products',[])
+  return readCollection<Medicine[]>('chatbot-medicines',[]).flatMap(m=>{
+    const p=live.find(x=>x.id===m.id)
+    if(!p||p.discontinued)return []
+    return [{...m,name:p.name,category:p.category,price:`${Number(p.price||0).toLocaleString('vi-VN')} VNĐ`,stock:p.stock,unit:p.unit,expiry:p.expiry,prescription:!!p.prescription}]
+  })
+}
 const suggestions=['Thuốc giảm đau hạ sốt','Cách dùng Panadol Extra','Triệu chứng cảm cúm','Thuốc dạ dày Omeprazol','Kháng sinh Augmentin','Lưu ý khi dùng Paracetamol']
 const now=()=>new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})
 
@@ -29,7 +42,7 @@ export function MedicineChatbot({onNavigate}:{onNavigate?:(view:string)=>void}){
     ]},
     {id:3,title:'Cảnh báo kháng sinh Augmentin',preview:'Thuốc kê đơn, cần đơn bác sĩ...',date:'22/06/2025',messages:[
       {id:1,sender:'user',text:'Tôi bị đau họng có uống được Augmentin không?',time:'16:20'},
-      {id:2,sender:'bot',text:'⚠️ CẢNH BÁO AN TOÀN — THUỐC KÊ ĐƠN (Rx):\n\nAugmentin 625mg là KHÁNG SINH KÊ ĐƠN BẮT BUỘC. Đa số đau họng thông thường là do virus, kháng sinh không có tác dụng và có thể gây dị ứng, rối loạn đường ruột hoặc vi khuẩn kháng thuốc.\n\n👨‍⚕️ Khuyến nghị: Bạn hãy súc họng nước muối ấm, uống nhiều nước và đi khám Bác sĩ hoặc bấm "Chat bác sĩ" để được chẩn đoán chính xác.',time:'16:21',products:chatMedicines().filter(m=>m.id==='MED-0002'),doctorReferral:true}
+      {id:2,sender:'bot',text:'⚠️ CẢNH BÁO AN TOÀN — THUỐC KÊ ĐƠN (Rx):\n\nAugmentin 625mg là KHÁNG SINH KÊ ĐƠN BẮT BUỘC. Đa số đau họng thông thường là do virus, kháng sinh không có tác dụng và có thể gây dị ứng, rối loạn đường ruột hoặc vi khuẩn kháng thuốc.\n\n👨‍⚕️ Khuyến nghị: Bạn hãy súc họng nước muối ấm, uống nhiều nước và đi khám bác sĩ để được chẩn đoán chính xác, hoặc bấm "Chat dược sĩ" để được tư vấn thêm.',time:'16:21',products:chatMedicines().filter(m=>m.id==='MED-0002'),doctorReferral:true}
     ]}
   ])
   const bottom=useRef<HTMLDivElement>(null)
@@ -47,7 +60,7 @@ export function MedicineChatbot({onNavigate}:{onNavigate?:(view:string)=>void}){
     // 2. Thuốc kê đơn & Kháng sinh (Prescription Guardrails)
     if(lower.includes('augmentin')||lower.includes('kháng sinh')||lower.includes('amoxicillin')||lower.includes('cephalexin')||lower.includes('azithromycin')||lower.includes('ciprofloxacin')||lower.includes('huyết áp')||lower.includes('amlodipine')||lower.includes('tiểu đường')||lower.includes('insulin')||lower.includes('an thần')||lower.includes('thuốc ngủ')||lower.includes('diazepam')||lower.includes('corticoid')||lower.includes('prednisolone')){
       const match=chatMedicines().filter(m=>m.prescription||m.category.includes('Kháng sinh')||lower.includes(m.name.toLowerCase()))
-      return {text:'⚠️ CẢNH BÁO AN TOÀN — THUỐC KÊ ĐƠN (Rx):\n\nThuốc bạn đang tra cứu là THUỐC KÊ ĐƠN BẮT BUỘC. Theo quy định của Bộ Y tế và tiêu chuẩn thực hành dược:\n• Chatbot tuyệt đối không tự ý chẩn đoán hoặc hướng dẫn sử dụng kháng sinh/thuốc kê đơn khi chưa có chỉ định của bác sĩ.\n• Tự ý dùng thuốc kê đơn có thể gây kháng kháng sinh, sốc phản vệ hoặc tổn thương chức năng gan/thận.\n\n👨‍⚕️ Hướng dẫn cho bạn:\n1. Tham khảo ý kiến Bác sĩ chuyên khoa (bấm "Chat bác sĩ" trên menu để kết nối ngay).\n2. Xuất trình đơn thuốc hợp lệ từ cơ sở y tế khi mua thuốc tại quầy PHARMASOFT.',products:match.length?match:chatMedicines().filter(m=>m.id==='MED-0002'),doctorReferral:true}
+      return {text:'⚠️ CẢNH BÁO AN TOÀN — THUỐC KÊ ĐƠN (Rx):\n\nThuốc bạn đang tra cứu là THUỐC KÊ ĐƠN BẮT BUỘC. Theo quy định của Bộ Y tế và tiêu chuẩn thực hành dược:\n• Chatbot tuyệt đối không tự ý chẩn đoán hoặc hướng dẫn sử dụng kháng sinh/thuốc kê đơn khi chưa có chỉ định của bác sĩ.\n• Tự ý dùng thuốc kê đơn có thể gây kháng kháng sinh, sốc phản vệ hoặc tổn thương chức năng gan/thận.\n\n👨‍⚕️ Hướng dẫn cho bạn:\n1. Tham khảo ý kiến bác sĩ chuyên khoa, hoặc hỏi dược sĩ (bấm "Chat dược sĩ" trên menu để kết nối ngay).\n2. Xuất trình đơn thuốc hợp lệ từ cơ sở y tế khi mua thuốc tại quầy PHARMASOFT.',products:match.length?match:chatMedicines().filter(m=>m.id==='MED-0002'),doctorReferral:true}
     }
 
     // 3. Triệu chứng đau đầu / sốt
@@ -130,7 +143,7 @@ export function MedicineChatbot({onNavigate}:{onNavigate?:(view:string)=>void}){
 
     // 14. Trường hợp chưa đủ thông tin / Không tìm thấy dữ liệu phù hợp -> Hướng dẫn liên hệ Bác sĩ / Dược sĩ
     return {
-      text:'🤔 CHƯA ĐỦ THÔNG TIN ĐỂ TƯ VẤN AN TOÀN:\n\nHệ thống chưa ghi nhận đủ dữ liệu về độ tuổi, tiền sử bệnh và triệu chứng chi tiết của bạn để đưa ra khuyến nghị phù hợp.\n\n👨‍⚕️ Để đảm bảo an toàn tuyệt đối cho sức khỏe:\n1. Bấm vào mục "Chat bác sĩ" trên menu để được bác sĩ chuyên khoa tư vấn trực tuyến.\n2. Gọi Hotline Nhà thuốc PHARMASOFT: 1900 6868 để trao đổi trực tiếp với Dược sĩ chuyên môn.\n3. Hoặc bạn có thể thử đặt câu hỏi cụ thể hơn về tên thuốc (ví dụ: Panadol, Smecta, Vitamin C) hoặc triệu chứng (đau đầu, sốt, đau dạ dày...).',
+      text:'🤔 CHƯA ĐỦ THÔNG TIN ĐỂ TƯ VẤN AN TOÀN:\n\nHệ thống chưa ghi nhận đủ dữ liệu về độ tuổi, tiền sử bệnh và triệu chứng chi tiết của bạn để đưa ra khuyến nghị phù hợp.\n\n👨‍⚕️ Để đảm bảo an toàn tuyệt đối cho sức khỏe:\n1. Bấm vào mục "Chat dược sĩ" trên menu để được dược sĩ tư vấn trực tuyến.\n2. Gọi Hotline Nhà thuốc PHARMASOFT: 1900 6868 để trao đổi trực tiếp với Dược sĩ chuyên môn.\n3. Hoặc bạn có thể thử đặt câu hỏi cụ thể hơn về tên thuốc (ví dụ: Panadol, Smecta, Vitamin C) hoặc triệu chứng (đau đầu, sốt, đau dạ dày...).',
       error:false,
       doctorReferral:true
     }
@@ -191,7 +204,7 @@ export function MedicineChatbot({onNavigate}:{onNavigate?:(view:string)=>void}){
       <header className="chat-main-header">
         <div><span className="chatbot-avatar"><Icon name="bot"/></span><div><strong>Trợ lý tra cứu & Tư vấn thuốc AI</strong><small>Thông tin quản lý sản phẩm • Hướng dẫn an toàn</small></div></div>
         <div style={{display:'flex',gap:6}}>
-          {onNavigate&&<Button variant="secondary" icon="doctor" onClick={()=>onNavigate('Chat bác sĩ')}>Chat Bác sĩ</Button>}
+          {onNavigate&&<Button variant="secondary" icon="doctor" onClick={()=>onNavigate('Chat dược sĩ')}>Chat Dược sĩ</Button>}
           <button className="icon-button" title="Xóa cuộc trò chuyện" onClick={clear}><Icon name="archive"/></button>
           <button className="icon-button" title="Thu nhỏ" onClick={()=>setOpen(false)}><Icon name="close"/></button>
         </div>
@@ -205,7 +218,7 @@ export function MedicineChatbot({onNavigate}:{onNavigate?:(view:string)=>void}){
           <div className="message-content">
             <div className="message-bubble" style={{whiteSpace:'pre-line'}}>{message.text}</div>
             {message.doctorReferral&&onNavigate&&<div style={{marginTop:8}}>
-              <Button icon="doctor" onClick={()=>onNavigate('Chat bác sĩ')}>Kết nối Bác sĩ tư vấn trực tuyến</Button>
+              <Button icon="doctor" onClick={()=>onNavigate('Chat dược sĩ')}>Kết nối Dược sĩ tư vấn trực tuyến</Button>
             </div>}
             {message.products&&<div className="medicine-chat-results">
               {message.products.map(product=><button className={selected?.id===product.id?'selected':''} key={product.id} onClick={()=>{setSelected(product);setMessages(prev=>[...prev,{id:Date.now(),sender:'bot',text:`Đã chọn ${product.name} (${product.id}).\n• Giá niêm yết: ${product.price}\n• Tồn kho: ${product.stock} ${product.unit}\n• Hạn dùng: ${product.expiry}\n• Phân loại: ${product.prescription?'Thuốc kê đơn (Rx)':'Không kê đơn (OTC)'}\n\nBạn có thể hỏi thêm: "cách dùng thuốc này", "lưu ý tác dụng phụ" hoặc "giá thuốc này bao nhiêu".`,time:now()}])}}>
@@ -244,39 +257,101 @@ export function MedicineChatbot({onNavigate}:{onNavigate?:(view:string)=>void}){
   </div>
 }
 
-type Doctor={id:number;name:string;initials:string;specialty:string;experience:string;status:'Đang trực tuyến'|'Đang bận'|'Ngoại tuyến';next:string;color:string}
-type LiveMessage={id:number;sender:'customer'|'doctor';text:string;time:string;image?:boolean}
+type Doctor={id:number|string;name:string;initials:string;specialty:string;experience:string;status:'Đang trực tuyến'|'Đang bận'|'Ngoại tuyến';next:string;color:string}
+/** Tin nhắn chat dược sĩ. Mỗi khách hàng (customerId) có cuộc trò chuyện riêng; sender 'doctor' = dược sĩ trả lời. */
+type LiveMessage={id:number;sender:'customer'|'doctor';text:string;time:string;date?:string;customerId?:string;customerName?:string;doctorId?:string;staffName?:string;image?:boolean}
+type Conversation={customerId:string;customerName:string;messages:LiveMessage[];waiting:number;last:LiveMessage}
 
-export function DoctorChat({defaultPortal='customer',demoDoctorAuthenticated=false}:{defaultPortal?:'customer'|'doctor';demoDoctorAuthenticated?:boolean}){
-  const [portal,setPortal]=useState<'customer'|'doctor'>(defaultPortal)
-  const [doctorAuthenticated,setDoctorAuthenticated]=useState(demoDoctorAuthenticated)
-  const [selectedDoctor,setSelectedDoctor]=useState<Doctor|null>(null)
-  const [conversation,setConversation]=useState(false)
-  const [messages,setMessages]=usePersistentState<LiveMessage[]>('live-chat',[])
+const initialsOf=(name:string)=>name.replace(/^(DS|BS)\.\s*/i,'').split(/\s+/).filter(Boolean).slice(-2).map(w=>w[0]).join('').toUpperCase()||'DS'
+/** Số tin khách gửi sau lần trả lời gần nhất của dược sĩ. */
+const waitingOf=(messages:LiveMessage[])=>{const lastReply=messages.map(m=>m.sender).lastIndexOf('doctor');return messages.slice(lastReply+1).filter(m=>m.sender==='customer').length}
+
+/** Gửi tin nhắn qua API riêng (server tự gắn khách hàng), rồi tải lại tin nhắn. */
+async function sendChat(body:{text:string;customerId?:string;doctorId?:string}){
+  await api('/chat/messages',{method:'POST',body})
+  await reload('live-chat')
+}
+
+/** Tự tải lại tin nhắn mỗi 5 giây khi đang mở màn hình chat. */
+function useChatPolling(){
+  useEffect(()=>{const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void reload('live-chat')},5000);return()=>window.clearInterval(timer)},[])
+}
+
+export function DoctorChat({staff=false,userName='',userInitials=''}:{staff?:boolean;userName?:string;userInitials?:string}){
+  useChatPolling()
+  const messages=useCollection<LiveMessage[]>('live-chat',[])
   const doctors=useCollection<Doctor[]>('doctors',[])
-  const [input,setInput]=useState('')
-  const [doctorInput,setDoctorInput]=useState('')
-  const [doctorOnline,setDoctorOnline]=useState(true)
-  const [ended,setEnded]=useState(false)
-  const [unreadForDoctor,setUnreadForDoctor]=useState(2)
-  const [unreadForCustomer,setUnreadForCustomer]=useState(0)
-  const bottom=useRef<HTMLDivElement>(null)
-  useEffect(()=>{const box=bottom.current?.closest('.live-messages');box?.scrollTo({top:box.scrollHeight,behavior:'smooth'})},[messages,portal])
-  function sendCustomer(e:FormEvent){e.preventDefault();if(!input.trim()||ended)return;setMessages([...messages,{id:Date.now(),sender:'customer',text:input.trim(),time:now()}]);setInput('');setUnreadForDoctor(unreadForDoctor+1)}
-  function sendDoctor(e:FormEvent){e.preventDefault();if(!doctorInput.trim()||ended)return;setMessages([...messages,{id:Date.now(),sender:'doctor',text:doctorInput.trim(),time:now()}]);setDoctorInput('');setUnreadForCustomer(unreadForCustomer+1)}
-  function switchPortal(next:'customer'|'doctor'){setPortal(next);if(next==='doctor')setUnreadForDoctor(0);else setUnreadForCustomer(0)}
   return <div className="doctor-module">
-    <div className="doctor-simulation-banner"><Icon name="doctor"/><div><strong>Trò chuyện với bác sĩ</strong><span>Tin nhắn được lưu trên máy chủ và tự cập nhật khoảng 15 giây một lần.</span></div><div className="portal-switch"><button className={portal==='customer'?'active':''} onClick={()=>switchPortal('customer')}>Giao diện khách hàng{unreadForCustomer>0&&<b>{unreadForCustomer}</b>}</button><button className={portal==='doctor'?'active':''} onClick={()=>switchPortal('doctor')}>Cổng bác sĩ{unreadForDoctor>0&&<b>{unreadForDoctor}</b>}</button></div></div>
-    {portal==='customer'?<CustomerDoctorView doctors={doctors} selected={selectedDoctor} setSelected={setSelectedDoctor} conversation={conversation} start={()=>{if(selectedDoctor?.status==='Đang trực tuyến'){setConversation(true);setEnded(false)}}} messages={messages} input={input} setInput={setInput} send={sendCustomer} ended={ended} end={()=>setEnded(true)} bottom={bottom}/>:!doctorAuthenticated?<DoctorOnly/>:<DoctorDashboard online={doctorOnline} setOnline={setDoctorOnline} messages={messages} input={doctorInput} setInput={setDoctorInput} send={sendDoctor} ended={ended} end={()=>setEnded(true)} unread={unreadForDoctor} bottom={bottom} logout={()=>setDoctorAuthenticated(false)}/>}
+    <div className="doctor-simulation-banner"><Icon name="doctor"/><div><strong>{staff?'Tư vấn khách hàng':'Trò chuyện với dược sĩ'}</strong><span>{staff?'Mỗi khách hàng là một cuộc trò chuyện riêng. Tin nhắn mới tự cập nhật vài giây một lần.':'Cuộc trò chuyện chỉ bạn và dược sĩ nhà thuốc xem được.'}</span></div></div>
+    {staff?<PharmacistDesk messages={messages} userName={userName} userInitials={userInitials}/>:<CustomerChat messages={messages} doctors={doctors}/>}
   </div>
 }
 
-function CustomerDoctorView({doctors,selected,setSelected,conversation,start,messages,input,setInput,send,ended,end,bottom}:{doctors:Doctor[];selected:Doctor|null;setSelected:(x:Doctor)=>void;conversation:boolean;start:()=>void;messages:LiveMessage[];input:string;setInput:(x:string)=>void;send:(e:FormEvent)=>void;ended:boolean;end:()=>void;bottom:React.RefObject<HTMLDivElement|null>}){
-  if(conversation&&selected)return <div className="live-chat-layout card"><aside className="customer-conversations"><div className="live-sidebar-title"><strong>Trò chuyện của tôi</strong><button><Icon name="search"/></button></div><button className="active"><span className={`doctor-avatar ${selected.color}`}>{selected.initials}<i/></span><div><strong>{selected.name}</strong><small>{messages.at(-1)?.text}</small><time>{messages.at(-1)?.time}</time></div></button><div className="past-conversations"><span>LỊCH SỬ</span><button><span className="doctor-avatar gray">TL</span><div><strong>BS. Đỗ Thanh Lam</strong><small>Cuộc trò chuyện đã kết thúc</small></div></button></div></aside><section className="live-chat-main"><LiveChatHeader doctor={selected} ended={ended} onEnd={end}/><div className="live-disclaimer"><Icon name="help"/><span>Đây là hội thoại mô phỏng, không phải tư vấn y tế thực tế.</span></div><LiveMessages messages={messages} bottom={bottom}/>{ended?<div className="conversation-ended"><Icon name="check"/><div><strong>Cuộc trò chuyện đã kết thúc</strong><span>Nội dung đã được lưu vào lịch sử mô phỏng.</span></div><Button variant="secondary">Đánh giá cuộc trò chuyện</Button></div>:<form className="live-composer" onSubmit={send}><button type="button" title="Đính kèm hình ảnh"><Icon name="file"/></button><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Nhập tin nhắn cho bác sĩ..."/><button className="send-button" disabled={!input.trim()}><Icon name="chevron"/></button><small>Hỗ trợ đính kèm JPG, PNG tối đa 5MB</small></form>}</section></div>
-  return <div className="doctor-directory"><section className="doctor-welcome card"><div><span className="doctor-welcome-icon"><Icon name="doctor" size={28}/></span><div><span>TRÒ CHUYỆN CHUYÊN GIA</span><h2>Chat với bác sĩ</h2><p>Chọn một hồ sơ đang trực tuyến để trải nghiệm luồng hội thoại mô phỏng.</p></div></div><div className="doctor-safety"><Icon name="shield"/><span>Không sử dụng module này cho trường hợp khẩn cấp. Prototype không kết nối bác sĩ thật.</span></div></section><div className="directory-toolbar"><div><h2>Danh sách bác sĩ</h2><p>{doctors.filter(d=>d.status==='Đang trực tuyến').length} bác sĩ đang trực tuyến trong dữ liệu mẫu</p></div><div className="table-search"><Icon name="search"/><input placeholder="Tìm theo tên hoặc chuyên khoa..."/></div></div><section className="doctor-grid">{doctors.map(doctor=><article className={`doctor-card card ${selected?.id===doctor.id?'selected':''}`} key={doctor.id}><div className="doctor-card-top"><span className={`doctor-avatar large ${doctor.color}`}>{doctor.initials}<i className={doctor.status==='Đang trực tuyến'?'online':doctor.status==='Đang bận'?'busy':'offline'}/></span><Badge kind={doctor.status==='Đang trực tuyến'?'ok':doctor.status==='Đang bận'?'warning':'neutral'}>{doctor.status}</Badge></div><h3>{doctor.name}</h3><strong>{doctor.specialty}</strong><p>{doctor.experience}</p><div className="doctor-next"><Icon name="calendar"/><span>{doctor.next}</span></div><button className="doctor-profile-button" onClick={()=>setSelected(doctor)}>Xem hồ sơ</button>{selected?.id===doctor.id&&<div className="doctor-profile-expanded"><div><span>Chứng chỉ hành nghề</span><strong>CCHN-BS-02861</strong></div><div><span>Ngôn ngữ</span><strong>Tiếng Việt, Tiếng Anh</strong></div><p>Hồ sơ và trạng thái chỉ là dữ liệu mẫu cho prototype.</p><Button icon="doctor" onClick={start}>{doctor.status==='Đang trực tuyến'?'Bắt đầu trò chuyện':'Hiện không khả dụng'}</Button></div>}</article>)}</section></div>
+function CustomerChat({messages,doctors}:{messages:LiveMessage[];doctors:Doctor[]}){
+  const lastDoctorId=[...messages].reverse().find(m=>m.doctorId)?.doctorId
+  const current=doctors.find(d=>String(d.id)===lastDoctorId)||null
+  const [selected,setSelected]=useState<Doctor|null>(null)
+  const [picking,setPicking]=useState(messages.length===0)
+  const [input,setInput]=useState('')
+  const [sending,setSending]=useState(false)
+  const [error,setError]=useState('')
+  const bottom=useRef<HTMLDivElement>(null)
+  const doctor=picking?null:(selected||current||doctors[0]||null)
+  useEffect(()=>{const box=bottom.current?.closest('.live-messages');box?.scrollTo({top:box.scrollHeight,behavior:'smooth'})},[messages.length,doctor?.id])
+  async function send(e:FormEvent){
+    e.preventDefault();const text=input.trim();if(!text||sending||!doctor)return
+    setSending(true);setError('')
+    try{await sendChat({text,doctorId:String(doctor.id)});setInput('')}catch(reason){setError(errorMessage(reason,'Không gửi được tin nhắn.'))}finally{setSending(false)}
+  }
+  if(doctor)return <div className="live-chat-layout card">
+    <aside className="customer-conversations"><div className="live-sidebar-title"><strong>Trò chuyện của tôi</strong></div><button className="active"><span className={`doctor-avatar ${doctor.color}`}>{doctor.initials}<i/></span><div><strong>{doctor.name}</strong><small>{messages.at(-1)?.text||'Chưa có tin nhắn'}</small><time>{messages.at(-1)?.time}</time></div></button><div className="past-conversations"><Button variant="secondary" icon="users" onClick={()=>setPicking(true)}>Chọn dược sĩ khác</Button></div></aside>
+    <section className="live-chat-main">
+      <header className="live-chat-header"><span className={`doctor-avatar ${doctor.color}`}>{doctor.initials}<i className={doctor.status==='Đang trực tuyến'?'online':'offline'}/></span><div><strong>{doctor.name}</strong><small>{doctor.specialty} • {doctor.status}</small></div></header>
+      <div className="live-disclaimer"><Icon name="help"/><span>Dược sĩ tư vấn cách dùng thuốc, không thay thế chẩn đoán của bác sĩ. Trường hợp khẩn cấp hãy gọi 115.</span></div>
+      <LiveMessages messages={messages} bottom={bottom} replyInitials={doctor.initials}/>
+      <form className="live-composer" onSubmit={send}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Nhập tin nhắn cho dược sĩ..." maxLength={2000}/><button className="send-button" disabled={!input.trim()||sending}><Icon name="chevron"/></button>{error&&<small className="form-error">{error}</small>}</form>
+    </section>
+  </div>
+  const online=doctors.filter(d=>d.status==='Đang trực tuyến')
+  return <div className="doctor-directory"><section className="doctor-welcome card"><div><span className="doctor-welcome-icon"><Icon name="doctor" size={28}/></span><div><span>TƯ VẤN TRỰC TUYẾN</span><h2>Chat với dược sĩ</h2><p>Chọn một dược sĩ đang trực tuyến để bắt đầu trò chuyện.</p></div></div><div className="doctor-safety"><Icon name="shield"/><span>Không dùng chat cho trường hợp khẩn cấp. Hãy gọi 115 hoặc đến cơ sở y tế gần nhất.</span></div></section><div className="directory-toolbar"><div><h2>Danh sách dược sĩ</h2><p>{online.length} dược sĩ đang trực tuyến</p></div></div><section className="doctor-grid">{doctors.map(d=><article className={`doctor-card card ${selected?.id===d.id?'selected':''}`} key={d.id}><div className="doctor-card-top"><span className={`doctor-avatar large ${d.color}`}>{d.initials}<i className={d.status==='Đang trực tuyến'?'online':d.status==='Đang bận'?'busy':'offline'}/></span><Badge kind={d.status==='Đang trực tuyến'?'ok':d.status==='Đang bận'?'warning':'neutral'}>{d.status}</Badge></div><h3>{d.name}</h3><strong>{d.specialty}</strong><p>{d.experience}</p><div className="doctor-next"><Icon name="calendar"/><span>{d.next}</span></div><Button icon="doctor" disabled={d.status!=='Đang trực tuyến'} onClick={()=>{setSelected(d);setPicking(false)}}>{d.status==='Đang trực tuyến'?'Bắt đầu trò chuyện':'Hiện không khả dụng'}</Button></article>)}</section></div>
 }
 
-function LiveChatHeader({doctor,ended,onEnd}:{doctor:Doctor;ended:boolean;onEnd:()=>void}){return <header className="live-chat-header"><span className={`doctor-avatar ${doctor.color}`}>{doctor.initials}<i className="online"/></span><div><strong>{doctor.name}</strong><small>{doctor.specialty} • {ended?'Cuộc trò chuyện đã kết thúc':'Đang trực tuyến (mô phỏng)'}</small></div><button className="icon-button"><Icon name="file"/></button><button className="end-chat-button" onClick={onEnd} disabled={ended}>Kết thúc</button></header>}
-function LiveMessages({messages,bottom}:{messages:LiveMessage[];bottom:React.RefObject<HTMLDivElement|null>}){return <div className="live-messages"><div className="chat-date-divider"><span>Hôm nay, {todayVN()}</span></div>{messages.map(message=><div className={`live-message ${message.sender}`} key={message.id}>{message.sender==='doctor'&&<span className="doctor-avatar small green">HA</span>}<div><div>{message.image&&<span className="image-attachment"><Icon name="file"/>hinh-anh-dinh-kem.jpg</span>}{message.text}</div><time>{message.time}{message.sender==='customer'&&<Icon name="check" size={11}/>}</time></div></div>)}<div ref={bottom}/></div>}
-function DoctorOnly(){return <div className="doctor-login-shell card"><section className="doctor-login-visual"><span><Icon name="doctor" size={32}/></span><h2>Cổng thông tin bác sĩ</h2><p>Quản lý các cuộc hội thoại tư vấn với khách hàng trên PHARMASOFT.</p><div><Icon name="shield"/><span>Quyền truy cập được xác định theo vai trò của tài khoản đăng nhập.</span></div></section><section className="doctor-login-form"><span>CHỈ DÀNH CHO BÁC SĨ</span><h2>Bạn không có quyền vào cổng bác sĩ</h2><p>Vui lòng đăng nhập bằng tài khoản có vai trò Bác sĩ để trả lời khách hàng.</p></section></div>}
-function DoctorDashboard({online,setOnline,messages,input,setInput,send,ended,end,unread,bottom,logout}:{online:boolean;setOnline:(x:boolean)=>void;messages:LiveMessage[];input:string;setInput:(x:string)=>void;send:(e:FormEvent)=>void;ended:boolean;end:()=>void;unread:number;bottom:React.RefObject<HTMLDivElement|null>;logout:()=>void}){return <div className="doctor-dashboard card"><aside className="doctor-dashboard-sidebar"><div className="doctor-account"><span className="doctor-avatar large green">HA<i className={online?'online':'offline'}/></span><div><strong>BS. Nguyễn Hoàng Anh</strong><small>Nội tổng quát</small></div></div><label className="online-toggle"><span><i/>Trạng thái</span><button className={online?'active':''} onClick={()=>setOnline(!online)}><i/><b>{online?'Đang trực tuyến':'Ngoại tuyến'}</b></button></label><nav><button className="active"><Icon name="bell"/>Cuộc trò chuyện đến{unread>0&&<b>{unread}</b>}</button><button><Icon name="doctor"/>Đang tư vấn <span>1</span></button><button><Icon name="archive"/>Lịch sử <span>18</span></button><button><Icon name="users"/>Thông tin bệnh nhân</button></nav><button className="doctor-logout" onClick={logout}><Icon name="logout"/>Đăng xuất</button></aside><section className="doctor-queue"><header><h2>Cuộc trò chuyện</h2><p>1 hội thoại đang hoạt động</p></header><div className="queue-tabs"><button className="active">Đang chờ <span>1</span></button><button>Đang xử lý</button></div><button className="queue-item active"><span className="doctor-avatar blue">NH</span><div><strong>Nguyễn Thị Hồng</strong><small>{messages.at(-1)?.text}</small><time>Vừa xong</time></div>{unread>0&&<b>{unread}</b>}</button><div className="queue-history-label">GẦN ĐÂY</div><button className="queue-item"><span className="doctor-avatar gray">TK</span><div><strong>Trần Tuấn Kiệt</strong><small>Cuộc trò chuyện đã kết thúc</small><time>Hôm qua</time></div></button></section><section className="doctor-reply-panel"><header className="doctor-patient-header"><span className="doctor-avatar blue">NH</span><div><strong>Nguyễn Thị Hồng</strong><small>Mã KH-008642 • Hạng Vàng</small></div><button className="icon-button"><Icon name="users"/></button><button className="end-chat-button" onClick={end} disabled={ended}>Kết thúc tư vấn</button></header><div className="patient-info-strip"><div><small>NĂM SINH</small><strong>1988</strong></div><div><small>GIỚI TÍNH</small><strong>Nữ</strong></div><div><small>SỐ ĐIỆN THOẠI</small><strong>0903 182 456</strong></div><div><small>GHI CHÚ</small><strong>Hội thoại mô phỏng</strong></div></div><LiveMessages messages={messages} bottom={bottom}/>{ended?<div className="conversation-ended"><Icon name="check"/><div><strong>Đã kết thúc cuộc trò chuyện</strong><span>Hội thoại được lưu vào lịch sử mô phỏng.</span></div></div>:<form className="live-composer doctor-compose" onSubmit={send}><button type="button"><Icon name="file"/></button><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Nhập phản hồi cho khách hàng..."/><button className="send-button" disabled={!input.trim()}><Icon name="chevron"/></button><small>Phản hồi sẽ xuất hiện trong giao diện khách hàng của prototype.</small></form>}</section></div>}
+function PharmacistDesk({messages,userName,userInitials}:{messages:LiveMessage[];userName:string;userInitials:string}){
+  const conversations:Conversation[]=useMemo(()=>{
+    const groups=new Map<string,LiveMessage[]>()
+    for(const m of messages){const key=m.customerId||'';if(!key)continue;groups.set(key,[...(groups.get(key)||[]),m])}
+    return [...groups.entries()].map(([customerId,list])=>({customerId,customerName:list.find(m=>m.customerName)?.customerName||customerId,messages:list,waiting:waitingOf(list),last:list[list.length-1]})).sort((a,b)=>b.last.id-a.last.id)
+  },[messages])
+  const [filter,setFilter]=useState<'waiting'|'all'>('all')
+  const [activeId,setActiveId]=useState('')
+  const [input,setInput]=useState('')
+  const [sending,setSending]=useState(false)
+  const [error,setError]=useState('')
+  const bottom=useRef<HTMLDivElement>(null)
+  const shown=filter==='waiting'?conversations.filter(c=>c.waiting>0):conversations
+  const active=conversations.find(c=>c.customerId===activeId)||shown[0]||conversations[0]
+  const waitingTotal=conversations.filter(c=>c.waiting>0).length
+  const mine=userInitials||initialsOf(userName)
+  useEffect(()=>{const box=bottom.current?.closest('.live-messages');box?.scrollTo({top:box.scrollHeight,behavior:'smooth'})},[active?.customerId,active?.messages.length])
+  async function send(e:FormEvent){
+    e.preventDefault();const text=input.trim();if(!text||sending||!active)return
+    setSending(true);setError('')
+    try{await sendChat({text,customerId:active.customerId});setInput('')}catch(reason){setError(errorMessage(reason,'Không gửi được tin nhắn.'))}finally{setSending(false)}
+  }
+  return <div className="doctor-dashboard card">
+    <aside className="doctor-dashboard-sidebar"><div className="doctor-account"><span className="doctor-avatar large green">{mine}<i className="online"/></span><div><strong>{userName}</strong><small>Dược sĩ tư vấn</small></div></div><nav><button className={filter==='waiting'?'active':''} onClick={()=>setFilter('waiting')}><Icon name="bell"/>Chờ phản hồi{waitingTotal>0&&<b>{waitingTotal}</b>}</button><button className={filter==='all'?'active':''} onClick={()=>setFilter('all')}><Icon name="users"/>Tất cả khách hàng <span>{conversations.length}</span></button></nav></aside>
+    <section className="doctor-queue"><header><h2>Cuộc trò chuyện</h2><p>{conversations.length} khách hàng • {waitingTotal} đang chờ phản hồi</p></header>
+      {shown.length===0?<p className="queue-history-label">{filter==='waiting'?'Không có khách nào đang chờ.':'Chưa có khách hàng nào nhắn tin.'}</p>:shown.map(c=><button key={c.customerId} className={`queue-item ${active?.customerId===c.customerId?'active':''}`} onClick={()=>setActiveId(c.customerId)}><span className="doctor-avatar blue">{initialsOf(c.customerName)}</span><div><strong>{c.customerName}</strong><small>{c.last.sender==='doctor'?'Bạn: ':''}{c.last.text}</small><time>{c.last.date&&c.last.date!==todayVN()?`${c.last.date} `:''}{c.last.time}</time></div>{c.waiting>0&&<b>{c.waiting}</b>}</button>)}
+    </section>
+    <section className="doctor-reply-panel">{active?<>
+      <header className="doctor-patient-header"><span className="doctor-avatar blue">{initialsOf(active.customerName)}</span><div><strong>{active.customerName}</strong><small>Mã khách hàng {active.customerId}</small></div></header>
+      <div className="patient-info-strip"><div><small>SỐ TIN NHẮN</small><strong>{active.messages.length}</strong></div><div><small>BẮT ĐẦU</small><strong>{active.messages[0].date||'—'}</strong></div><div><small>TRẠNG THÁI</small><strong>{active.waiting>0?`Chờ phản hồi (${active.waiting})`:'Đã phản hồi'}</strong></div></div>
+      <LiveMessages messages={active.messages} bottom={bottom} replyInitials={mine}/>
+      <form className="live-composer doctor-compose" onSubmit={send}><input value={input} onChange={e=>setInput(e.target.value)} placeholder={`Trả lời ${active.customerName}...`} maxLength={2000}/><button className="send-button" disabled={!input.trim()||sending}><Icon name="chevron"/></button>{error&&<small className="form-error">{error}</small>}</form>
+    </>:<div className="conversation-ended"><Icon name="check"/><div><strong>Chưa có cuộc trò chuyện</strong><span>Khi khách hàng nhắn tin, cuộc trò chuyện sẽ hiện ở đây.</span></div></div>}</section>
+  </div>
+}
+
+function LiveMessages({messages,bottom,replyInitials}:{messages:LiveMessage[];bottom:React.RefObject<HTMLDivElement|null>;replyInitials:string}){
+  return <div className="live-messages">{messages.length===0&&<div className="chat-date-divider"><span>Hãy gửi tin nhắn đầu tiên</span></div>}{messages.map((message,i)=>{const date=message.date||todayVN();const showDate=i===0||(messages[i-1].date||todayVN())!==date;return <div key={message.id}>{showDate&&<div className="chat-date-divider"><span>{date===todayVN()?`Hôm nay, ${date}`:date}</span></div>}<div className={`live-message ${message.sender}`}>{message.sender==='doctor'&&<span className="doctor-avatar small green" title={message.staffName}>{message.staffName?initialsOf(message.staffName):replyInitials}</span>}<div><div>{message.text}</div><time>{message.time}{message.sender==='customer'&&<Icon name="check" size={11}/>}</time></div></div></div>})}<div ref={bottom}/></div>
+}

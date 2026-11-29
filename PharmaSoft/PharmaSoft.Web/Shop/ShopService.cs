@@ -10,6 +10,7 @@ public record PlaceOrderRequest(List<OrderLineRequest>? Items, string? Name, str
 public record CancelOrderRequest(string? Reason);
 public record PosCheckoutRequest(List<OrderLineRequest>? Items, string? CustomerId, string? PaymentMethod, double Paid, string? PromotionCode);
 public record OrderStatusRequest(string? Action, string? Note);
+public record ChatSendRequest(string? Text, string? CustomerId, string? DoctorId);
 public record PromotionCheckRequest(string? Code, List<OrderLineRequest>? Items, string? CustomerId);
 
 /// <summary>
@@ -19,7 +20,7 @@ public record PromotionCheckRequest(string? Code, List<OrderLineRequest>? Items,
 /// - Xử lý trạng thái đơn online (duyệt đơn thuốc, giao hàng, hoàn tất, xác nhận thanh toán).
 /// - Tự tạo thông báo: đơn mới, thuốc xuống dưới mức tồn tối thiểu, đơn của khách đổi trạng thái.
 /// </summary>
-public class ShopService
+public partial class ShopService
 {
     private readonly IDataStore _store;
     private readonly DataWriteLock _writeLock;
@@ -38,10 +39,18 @@ public class ShopService
         await _store.SaveAsync(name, json, actor, AuditDiff.Compute(name, old, json, actor));
     }
 
-    internal static string Str(JsonNode? n, string key) => n?[key] is JsonValue v ? (v.TryGetValue<string>(out var s) ? s : v.ToString()) : "";
-    internal static double Num(JsonNode? n, string key) => n?[key] is JsonValue v && v.TryGetValue<double>(out var d) ? d : 0;
+    public static string Str(JsonNode? n, string key) => n?[key] is JsonValue v ? (v.TryGetValue<string>(out var s) ? s : v.ToString()) : "";
+    /// <summary>Đọc số (kể cả giá trị tạo trong code kiểu int/long/decimal, không chỉ số đọc từ JSON).</summary>
+    public static double Num(JsonNode? n, string key)
+    {
+        if (n?[key] is not JsonValue v) return 0;
+        if (v.TryGetValue<double>(out var d)) return d;
+        return double.TryParse(v.ToJsonString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d) ? d : 0;
+    }
     internal static bool Bool(JsonNode? n, string key) => n?[key] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
     private static string Digits(string? s) => new((s ?? "").Where(char.IsDigit).ToArray());
+    /// <summary>Tiền kiểu Việt Nam: 126.000 VNĐ.</summary>
+    internal static string Money(double v) => $"{Math.Round(v):N0} VNĐ".Replace(',', '.');
 
     public static bool IsExpired(string expiry) => VnTime.ParseVnDate(expiry) is { } d && d < VnTime.Today;
 
@@ -236,6 +245,9 @@ public class ShopService
         try
         {
             var products = await LoadArrayAsync("products");
+            var stock = await LoadArrayAsync("inventory-stock");
+            // Lô có thể vừa hết hạn trong lúc server đang chạy: tồn bán được và hạn dùng của sản phẩm tính lại theo lô trước khi kiểm tra
+            DataMaintenance.ReconcileStock(products, stock);
             var (error, resolved) = Resolve(products, items, requireListed: true);
             if (error != null) return AuthResult.Fail(error, 409);
             var needsPrescription = resolved.Any(r => Bool(r.Product, "prescription"));
@@ -246,7 +258,6 @@ public class ShopService
             var (promoError, promotions, code, codeDiscount) = await ApplyPromotionAsync(req.PromotionCode, resolved, new PromotionCustomer(user.Id, user.Phone), orders);
             if (promoError != null) return promoError;
 
-            var stock = await LoadArrayAsync("inventory-stock");
             var notices = await LoadArrayAsync("notices");
             var (orderItems, subtotal, productDiscount) = TakeStock(resolved, stock, notices);
             var totalDiscount = Math.Round(productDiscount + codeDiscount);
@@ -269,7 +280,7 @@ public class ShopService
                 },
             };
             orders.Insert(0, order);
-            AddNotice(notices, "Đơn hàng mới", $"Đơn hàng online {id} vừa được tạo", $"{req.Name!.Trim()} • {order["total"]!.GetValue<double>():N0} VNĐ • {payment}",
+            AddNotice(notices, "Đơn hàng mới", $"Đơn hàng online {id} vừa được tạo", $"{req.Name!.Trim()} • {Money(order["total"]!.GetValue<double>())} • {payment}",
                 "cart", "blue", id, needsPrescription ? "Đơn có thuốc kê đơn, cần dược sĩ kiểm tra trước khi giao." : "Vui lòng xác nhận và chuẩn bị giao hàng.");
 
             await SaveAsync("products", products, user.Name);
@@ -315,23 +326,83 @@ public class ShopService
                 }
                 RestoreLots(stock, line);
             }
+            // Lô vừa nhận lại có thể đã hết hạn: tính lại tồn bán được của sản phẩm theo lô
+            DataMaintenance.ReconcileStock(products, stock);
+            // Đơn đã nhận tiền (chuyển khoản đã xác nhận) thì phải hoàn tiền cho khách, không chỉ đánh dấu hủy
+            var paid = Str(order, "paymentStatus") == "Đã thanh toán";
             order["orderStatus"] = "Đã hủy";
-            order["paymentStatus"] = "Đơn đã hủy";
+            order["paymentStatus"] = paid ? "Chờ hoàn tiền" : "Đơn đã hủy";
             order["cancelReason"] = reason;
-            (order["timeline"] as JsonArray)?.Add(new JsonObject { ["time"] = VnTime.Stamp(VnTime.Now), ["label"] = $"Đã hủy: {reason}", ["actor"] = user.Name });
+            var timeline = order["timeline"] as JsonArray ?? new JsonArray();
+            order["timeline"] = timeline;
+            timeline.Add(new JsonObject { ["time"] = VnTime.Stamp(VnTime.Now), ["label"] = $"Đã hủy: {reason}", ["actor"] = user.Name });
+            if (paid) timeline.Add(new JsonObject { ["time"] = VnTime.Stamp(VnTime.Now), ["label"] = $"Chờ hoàn {Money(Num(order, "total"))} cho khách hàng", ["actor"] = "Hệ thống PHARMASOFT" });
 
             var notices = await LoadArrayAsync("notices");
+            var refundNote = paid ? $" Đơn đã thanh toán {Money(Num(order, "total"))}, cần hoàn tiền cho khách." : "";
             if (user.Role == Roles.Customer)
-                AddNotice(notices, "Đơn hàng bị hủy", $"Khách hàng hủy đơn {id}", reason, "close", "red", id, "Tồn kho của đơn đã được hoàn lại tự động.");
+                AddNotice(notices, "Đơn hàng bị hủy", $"Khách hàng hủy đơn {id}", reason, "close", "red", id, "Tồn kho của đơn đã được hoàn lại tự động." + refundNote);
             else if (Str(order, "customerId") is { Length: > 0 } cid && !cid.StartsWith("KL"))
-                AddNotice(notices, "Đơn hàng bị hủy", $"Đơn hàng {id} đã bị hủy", reason, "close", "red", id, "Nhà thuốc đã hủy đơn hàng của bạn. Vui lòng liên hệ để biết thêm chi tiết.", cid);
+                AddNotice(notices, "Đơn hàng bị hủy", $"Đơn hàng {id} đã bị hủy", reason, "close", "red", id,
+                    "Nhà thuốc đã hủy đơn hàng của bạn." + (paid ? $" Số tiền {Money(Num(order, "total"))} sẽ được hoàn lại cho bạn." : " Vui lòng liên hệ để biết thêm chi tiết."), cid);
 
             await SaveAsync("products", products, user.Name);
             await SaveAsync("inventory-stock", stock, user.Name);
             await SaveAsync("orders", orders, user.Name);
             await SaveAsync("notices", notices, user.Name);
             await RestorePromotionUseAsync(order, user.Name);
-            return AuthResult.Success(new { message = Str(order, "promotionCode").Length > 0 ? "Đã hủy đơn, hoàn lại tồn kho và lượt dùng mã khuyến mãi." : "Đã hủy đơn và hoàn lại tồn kho." });
+            var cancelMessage = Str(order, "promotionCode").Length > 0 ? "Đã hủy đơn, hoàn lại tồn kho và lượt dùng mã khuyến mãi." : "Đã hủy đơn và hoàn lại tồn kho.";
+            return AuthResult.Success(new { message = cancelMessage + (paid ? $" Đơn chờ hoàn {Money(Num(order, "total"))} cho khách." : "") });
+        }
+        finally { _writeLock.Lock.Release(); }
+    }
+
+    // ───────────────────────── Chat dược sĩ ─────────────────────────
+
+    /// <summary>
+    /// Gửi tin nhắn chat. Mỗi khách hàng có cuộc trò chuyện riêng (theo customerId):
+    /// khách hàng chỉ gửi vào cuộc trò chuyện của mình; dược sĩ / quản trị viên trả lời một khách đã nhắn trước.
+    /// </summary>
+    public async Task<AuthResult> SendChatAsync(UserAccount user, ChatSendRequest req)
+    {
+        var text = req.Text?.Trim() ?? "";
+        if (text.Length == 0) return AuthResult.Fail("Vui lòng nhập nội dung tin nhắn.");
+        if (text.Length > 2000) return AuthResult.Fail("Tin nhắn tối đa 2.000 ký tự.");
+        var isCustomer = user.Role == Roles.Customer;
+        if (!isCustomer && user.Role is not (Roles.Admin or Roles.Pharmacist))
+            return AuthResult.Fail("Chỉ dược sĩ và quản trị viên được trả lời khách hàng.", 403);
+
+        await _writeLock.Lock.WaitAsync();
+        try
+        {
+            var messages = await LoadArrayAsync("live-chat");
+            string customerId, customerName, doctorId;
+            if (isCustomer)
+            {
+                customerId = user.Id; customerName = user.Name;
+                var prev = messages.LastOrDefault(m => Str(m, "customerId") == user.Id);
+                doctorId = !string.IsNullOrWhiteSpace(req.DoctorId) ? req.DoctorId.Trim() : prev != null ? Str(prev, "doctorId") : "";
+            }
+            else
+            {
+                customerId = req.CustomerId?.Trim() ?? "";
+                var last = messages.LastOrDefault(m => Str(m, "customerId") == customerId);
+                if (last == null) return AuthResult.Fail("Khách hàng này chưa có cuộc trò chuyện.", 404);
+                customerName = Str(last, "customerName");
+                doctorId = Str(last, "doctorId");
+            }
+            var now = VnTime.Now;
+            var id = Math.Max(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), (long)messages.Select(m => Num(m, "id")).DefaultIfEmpty(0).Max() + 1);
+            var message = new JsonObject
+            {
+                ["id"] = id, ["sender"] = isCustomer ? "customer" : "doctor", ["text"] = text, ["time"] = now.ToString("HH:mm"),
+                ["date"] = now.ToString("dd/MM/yyyy"), ["customerId"] = customerId, ["customerName"] = customerName,
+            };
+            if (doctorId.Length > 0) message["doctorId"] = doctorId;
+            if (!isCustomer) message["staffName"] = user.Name;
+            messages.Add(message);
+            await SaveAsync("live-chat", messages, user.Name);
+            return AuthResult.Success(new { message = JsonNode.Parse(message.ToJsonString()) });
         }
         finally { _writeLock.Lock.Release(); }
     }
@@ -351,6 +422,9 @@ public class ShopService
         try
         {
             var products = await LoadArrayAsync("products");
+            var stock = await LoadArrayAsync("inventory-stock");
+            // Lô có thể vừa hết hạn trong lúc server đang chạy: tồn bán được và hạn dùng của sản phẩm tính lại theo lô trước khi kiểm tra
+            DataMaintenance.ReconcileStock(products, stock);
             var (error, resolved) = Resolve(products, items, requireListed: false);
             if (error != null) return AuthResult.Fail(error, 409);
 
@@ -363,9 +437,8 @@ public class ShopService
             var preSubtotal = resolved.Sum(r => Num(r.Product, "price") * r.Line.Quantity);
             var preDiscount = resolved.Sum(r => Num(r.Product, "price") * r.Line.Quantity * Num(r.Product, "discount") / 100) + codeDiscount;
             var total = Math.Max(0, Math.Round(preSubtotal - preDiscount));
-            if (payment == "Tiền mặt" && req.Paid < total) return AuthResult.Fail($"Tiền khách đưa chưa đủ. Cần {total:N0} VNĐ.");
+            if (payment == "Tiền mặt" && req.Paid < total) return AuthResult.Fail($"Tiền khách đưa chưa đủ. Cần {Money(total)}.");
 
-            var stock = await LoadArrayAsync("inventory-stock");
             var notices = await LoadArrayAsync("notices");
             var (orderItems, subtotal, _) = TakeStock(resolved, stock, notices);
 
@@ -417,10 +490,11 @@ public class ShopService
     /// <summary>Các bước xử lý đơn: trạng thái hiện tại → trạng thái mới, vai trò được phép.</summary>
     private static readonly Dictionary<string, (string[] From, string To, string Label, string[] Roles)> Actions = new()
     {
-        ["approve-prescription"] = (new[] { "Chờ dược sĩ kiểm tra đơn" }, "Đã tiếp nhận", "Dược sĩ đã kiểm tra và duyệt đơn thuốc", new[] { Roles.Admin, Roles.Manager, Roles.Pharmacist }),
-        ["ship"] = (new[] { "Đã tiếp nhận" }, "Đang giao hàng", "Đơn hàng đã được bàn giao cho đơn vị vận chuyển", new[] { Roles.Admin, Roles.Manager, Roles.Pharmacist, Roles.Cashier }),
-        ["complete"] = (new[] { "Đang giao hàng" }, "Hoàn tất", "Giao hàng thành công", new[] { Roles.Admin, Roles.Manager, Roles.Pharmacist, Roles.Cashier }),
-        ["confirm-payment"] = (Array.Empty<string>(), "", "Đã xác nhận nhận được thanh toán", new[] { Roles.Admin, Roles.Manager, Roles.Cashier }),
+        ["approve-prescription"] = (new[] { "Chờ dược sĩ kiểm tra đơn" }, "Đã tiếp nhận", "Dược sĩ đã kiểm tra và duyệt đơn thuốc", new[] { Roles.Admin, Roles.Pharmacist }),
+        ["ship"] = (new[] { "Đã tiếp nhận" }, "Đang giao hàng", "Đơn hàng đã được bàn giao cho đơn vị vận chuyển", new[] { Roles.Admin, Roles.Pharmacist }),
+        ["complete"] = (new[] { "Đang giao hàng" }, "Hoàn tất", "Giao hàng thành công", new[] { Roles.Admin, Roles.Pharmacist }),
+        ["confirm-payment"] = (Array.Empty<string>(), "", "Đã xác nhận nhận được thanh toán", new[] { Roles.Admin, Roles.Pharmacist }),
+        ["confirm-refund"] = (Array.Empty<string>(), "", "Đã hoàn tiền cho khách hàng", new[] { Roles.Admin, Roles.Pharmacist }),
     };
 
     public async Task<AuthResult> UpdateOrderStatusAsync(UserAccount staff, string id, OrderStatusRequest req)
@@ -444,6 +518,12 @@ public class ShopService
                 if (Str(order, "paymentStatus") == "Đã thanh toán") return AuthResult.Fail("Đơn đã được thanh toán.", 409);
                 order["paymentStatus"] = "Đã thanh toán";
                 customerMessage = "Nhà thuốc đã xác nhận thanh toán cho đơn hàng của bạn.";
+            }
+            else if (req.Action == "confirm-refund")
+            {
+                if (Str(order, "paymentStatus") != "Chờ hoàn tiền") return AuthResult.Fail("Đơn không ở trạng thái chờ hoàn tiền.", 409);
+                order["paymentStatus"] = "Đã hoàn tiền";
+                customerMessage = $"Nhà thuốc đã hoàn {Money(Num(order, "total"))} cho đơn hàng đã hủy của bạn.";
             }
             else
             {

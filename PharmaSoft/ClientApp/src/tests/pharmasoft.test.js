@@ -60,12 +60,12 @@ test('Excel export columns are properly configured', () => {
   assert.ok(SUPPLIER_COLUMNS.length >= 5)
 })
 
-test('Seed: tài khoản mẫu ở backend đủ 7 vai trò', () => {
+test('Seed: tài khoản mẫu ở backend đủ 4 vai trò', () => {
   const users = JSON.parse(readFileSync(new URL('../../../PharmaSoft.Web/Seed/users.json', import.meta.url), 'utf8'))
-  assert.strictEqual(users.length, 7)
+  assert.strictEqual(users.length, 4)
   const roles = users.map(u => u.role)
-  for (const role of ['admin', 'manager', 'pharmacist', 'cashier', 'warehouse', 'doctor', 'customer']) assert.ok(roles.includes(role), role)
-  assert.strictEqual(new Set(users.map(u => u.username)).size, 7)
+  for (const role of ['admin', 'pharmacist', 'warehouse', 'customer']) assert.ok(roles.includes(role), role)
+  assert.strictEqual(new Set(users.map(u => u.username)).size, 4)
 })
 
 test('Đồng bộ: gộp thay đổi của mình lên dữ liệu mới nhất của server (409)', () => {

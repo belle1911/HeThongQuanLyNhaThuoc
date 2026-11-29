@@ -86,6 +86,7 @@ builder.Services.AddSwaggerGen(c =>
 var app = builder.Build();
 await store.InitAsync();
 await Seeder.RunAsync(store, seedDir, app.Logger);
+await DataMaintenance.RunAsync(store, app.Logger);
 await app.Services.GetRequiredService<AuthService>().InitAsync(store);
 if (store is OracleDataStore oracleStore)
     _ = Task.Run(async () => { try { await oracleStore.ResyncAllAsync(); } catch (Exception ex) { Console.WriteLine("[resync] " + ex.Message); } });
@@ -201,12 +202,12 @@ shopApi.MapPost("/orders/{id}/cancel", async (HttpContext ctx, string id, Cancel
 
 
 // ───────────────────────── Bán hàng tại quầy & xử lý đơn (nhân viên) ─────────────────────────
-var salesRoles = new[] { Roles.Admin, Roles.Manager, Roles.Pharmacist, Roles.Cashier };
+var salesRoles = new[] { Roles.Admin, Roles.Pharmacist };
 var posApi = api.MapGroup("/pos").WithTags("Bán hàng tại quầy").AddEndpointFilterFactory(RequireUser);
 posApi.MapPost("/checkout", async (HttpContext ctx, PosCheckoutRequest r) =>
 {
     var me = Me(ctx);
-    if (!salesRoles.Contains(me.Role)) return Forbidden("Chỉ dược sĩ, thu ngân, quản lý được bán hàng tại quầy.");
+    if (!salesRoles.Contains(me.Role)) return Forbidden("Chỉ dược sĩ và quản trị viên được bán hàng tại quầy.");
     return (await shop.PosCheckoutAsync(me, r)).ToHttp();
 })
     .WithSummary("Thanh toán đơn bán tại quầy")
@@ -223,10 +224,40 @@ ordersApi.MapPost("/{id}/status", async (HttpContext ctx, string id, OrderStatus
 })
     .WithSummary("Xử lý đơn online (duyệt đơn thuốc / giao hàng / hoàn tất / xác nhận thanh toán)")
     .WithDescription("`action`: `approve-prescription` (dược sĩ duyệt đơn có thuốc kê đơn) → `ship` (đang giao) → `complete` (hoàn tất, đơn COD tự chuyển Đã thanh toán); " +
-                     "`confirm-payment` xác nhận đã nhận chuyển khoản. Mỗi bước ghi vào lịch sử đơn và gửi thông báo cho khách hàng.");
+                     "`confirm-payment` xác nhận đã nhận chuyển khoản; `confirm-refund` xác nhận đã hoàn tiền cho đơn đã hủy đang `Chờ hoàn tiền`. Mỗi bước ghi vào lịch sử đơn và gửi thông báo cho khách hàng.");
 ordersApi.MapPost("/{id}/cancel", async (HttpContext ctx, string id, CancelOrderRequest r) => (await shop.CancelOrderAsync(Me(ctx), id, r.Reason)).ToHttp())
     .WithSummary("Hủy đơn hàng (nhân viên hoặc chính khách hàng đặt đơn)")
-    .WithDescription("Hoàn lại tồn sản phẩm và đúng các lô đã trừ. Không hủy được đơn đang giao hoặc đã hoàn tất.");
+    .WithDescription("Hoàn lại tồn sản phẩm và đúng các lô đã trừ. Không hủy được đơn đang giao hoặc đã hoàn tất. " +
+                     "Đơn chuyển khoản đã xác nhận nhận tiền thì chuyển sang `Chờ hoàn tiền`, nhân viên xác nhận bằng `action: confirm-refund`.");
+
+// ───────────────────────── Trả hàng ─────────────────────────
+var returnsApi = api.MapGroup("/returns").WithTags("Trả hàng").AddEndpointFilterFactory(RequireUser);
+returnsApi.MapPost("/", async (HttpContext ctx, ReturnCreateRequest r) =>
+{
+    var me = Me(ctx);
+    if (!salesRoles.Contains(me.Role)) return Forbidden("Chỉ dược sĩ và quản trị viên được tạo phiếu trả hàng.");
+    return (await shop.CreateReturnAsync(me, r)).ToHttp();
+})
+    .WithSummary("Tạo phiếu trả hàng (chờ duyệt)")
+    .WithDescription("`invoiceId` (mã hóa đơn HD...), `productId`, `quantity`, `reason`. Chỉ trả hóa đơn đã thanh toán của đơn đã hoàn tất, không vượt số đã mua (tính cả phiếu đang chờ). " +
+                     "Server tự tính tiền hoàn: giá sau giảm giá sản phẩm, đã chia phần giảm của mã khuyến mãi, tổng hoàn không vượt tiền hàng khách đã trả.");
+returnsApi.MapPost("/{id}/approve", async (HttpContext ctx, string id) =>
+{
+    var me = Me(ctx);
+    if (!salesRoles.Contains(me.Role)) return Forbidden("Chỉ dược sĩ và quản trị viên được duyệt trả hàng.");
+    return (await shop.ApproveReturnAsync(me, id)).ToHttp();
+})
+    .WithSummary("Duyệt phiếu trả hàng")
+    .WithDescription("Nhập lại hàng vào đúng các lô đã bán, đồng bộ tồn sản phẩm, trừ điểm thành viên đã cộng (1 điểm / 10.000 VNĐ hoàn), " +
+                     "chuyển hóa đơn sang `Hoàn tiền một phần` hoặc `Đã hoàn tiền` và báo cho khách hàng.");
+returnsApi.MapPost("/{id}/reject", async (HttpContext ctx, string id, ReturnDecisionRequest r) =>
+{
+    var me = Me(ctx);
+    if (!salesRoles.Contains(me.Role)) return Forbidden("Chỉ dược sĩ và quản trị viên được từ chối trả hàng.");
+    return (await shop.RejectReturnAsync(me, id, r)).ToHttp();
+})
+    .WithSummary("Từ chối phiếu trả hàng")
+    .WithDescription("`note`: lý do từ chối (tùy chọn). Phiếu bị từ chối không tính vào số lượng đã trả.");
 
 // ───────────────────────── Khuyến mãi ─────────────────────────
 var promoApi = api.MapGroup("/promotions").WithTags("Khuyến mãi").AddEndpointFilterFactory(RequireUser);
@@ -238,6 +269,41 @@ promoApi.MapPost("/check", async (HttpContext ctx, PromotionCheckRequest r) => (
 promoApi.MapGet("/available", async () => Results.Ok(await shop.AvailablePromotionsAsync()))
     .WithSummary("Danh sách mã khuyến mãi đang hoạt động")
     .WithDescription("Thông tin công khai (mã, tên, điều kiện, hạn dùng, số lượt còn lại) để khách hàng chọn mã khi đặt hàng.");
+promoApi.MapPost("/save", async (HttpContext ctx, PromotionSaveRequest r) =>
+{
+    var me = Me(ctx);
+    if (!salesRoles.Contains(me.Role)) return Forbidden("Chỉ dược sĩ và quản trị viên được quản lý khuyến mãi.");
+    return (await shop.SavePromotionAsync(me, r)).ToHttp();
+})
+    .WithSummary("Tạo hoặc cập nhật chương trình khuyến mãi")
+    .WithDescription("`originalCode`: mã đang sửa (để trống = tạo mới); `promotion`: { code, name, start, end, type, value, minimum, maximum, applies, productIds, limit, perCustomer, status }. " +
+                     "Server kiểm tra: mã 3–20 ký tự không trùng, ngày DD/MM/YYYY có thật và kết thúc sau bắt đầu, % ≤ 100, giảm cố định cần đơn tối thiểu ≥ số tiền giảm, " +
+                     "giới hạn lượt ≥ số lượt đã dùng, danh mục / thuốc áp dụng phải tồn tại. Số lượt đã dùng (`used`) do server đếm, không sửa được; mã đã có lượt dùng không đổi mã được.");
+promoApi.MapPost("/{code}/status", async (HttpContext ctx, string code, PromotionStatusRequest r) =>
+{
+    var me = Me(ctx);
+    if (!salesRoles.Contains(me.Role)) return Forbidden("Chỉ dược sĩ và quản trị viên được quản lý khuyến mãi.");
+    return (await shop.SetPromotionStatusAsync(me, code, r)).ToHttp();
+})
+    .WithSummary("Tạm dừng / kích hoạt chương trình khuyến mãi")
+    .WithDescription("`status`: `Đang hoạt động` hoặc `Tạm dừng`. Chỉ đổi trạng thái, không đụng tới số lượt đã dùng.");
+promoApi.MapDelete("/{code}", async (HttpContext ctx, string code) =>
+{
+    var me = Me(ctx);
+    if (!salesRoles.Contains(me.Role)) return Forbidden("Chỉ dược sĩ và quản trị viên được quản lý khuyến mãi.");
+    return (await shop.DeletePromotionAsync(me, code)).ToHttp();
+})
+    .WithSummary("Xóa chương trình khuyến mãi")
+    .WithDescription("Chỉ xóa được mã chưa có lượt dùng và chưa có đơn hàng nào áp dụng; mã đã dùng thì tạm dừng thay vì xóa.");
+
+// ───────────────────────── Chat dược sĩ ─────────────────────────
+api.MapPost("/chat/messages", async (HttpContext ctx, ChatSendRequest r) => (await shop.SendChatAsync(Me(ctx), r)).ToHttp())
+    .AddEndpointFilterFactory(RequireUser)
+    .WithTags("Chat dược sĩ")
+    .WithSummary("Gửi tin nhắn chat dược sĩ")
+    .WithDescription("Mỗi khách hàng có cuộc trò chuyện riêng. Khách hàng: gửi `text` (tùy chọn `doctorId` = dược sĩ đã chọn), tin được gắn với tài khoản của chính mình. " +
+                     "Dược sĩ / Quản trị viên: gửi `text` + `customerId` để trả lời khách đó. Đọc tin nhắn qua `GET /api/data/live-chat` " +
+                     "(khách hàng chỉ nhận tin của mình). Không ghi đè collection `live-chat` trực tiếp được.");
 
 // ───────────────────────── Thông báo ─────────────────────────
 api.MapPost("/notices/read", async (HttpContext ctx, NoticeReadRequest r) => (await shop.MarkNoticesReadAsync(Me(ctx), r.Ids)).ToHttp())
@@ -349,10 +415,7 @@ dataApi.MapPut("/{name}", async (HttpContext ctx, string name) =>
         // Dữ liệu trên server đã thay đổi kể từ lần tải gần nhất -> trả 409 để giao diện gộp thay đổi rồi gửi lại
         if (!string.IsNullOrEmpty(expected) && expected != current)
             return Results.Json(new { error = "Dữ liệu đã được người khác cập nhật.", version = current }, statusCode: StatusCodes.Status409Conflict);
-        // Kiểm tra nghiệp vụ trước khi lưu (vd: khuyến mãi: mã trùng, % > 100, ngày sai...)
-    if (name == "promotions" && PromotionValidator.Validate(body) is { } promoError)
-        return Results.BadRequest(new { error = promoError });
-    var audit = AuditDiff.Compute(name, old, body, me.Name);
+        var audit = AuditDiff.Compute(name, old, body, me.Name);
         await store.SaveAsync(name, body, me.Name, audit);
         return Results.Ok(new { saved = true, changes = audit.Count, version = DataVersion.Of(body) });
     }

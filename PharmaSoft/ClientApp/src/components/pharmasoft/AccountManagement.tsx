@@ -10,14 +10,14 @@ import { Pagination, usePagination } from './Pagination'
 type Account = SessionUser
 type RolePermission = { role: string; label: string; menus: string[]; read: string[]; write: string[] }
 
-const ROLE_ORDER = ['admin', 'manager', 'pharmacist', 'cashier', 'warehouse', 'doctor', 'customer']
+const ROLE_ORDER = ['admin', 'pharmacist', 'warehouse', 'customer']
 const collectionLabels: Record<string, string> = {
   products: 'Thuốc / sản phẩm', categories: 'Danh mục thuốc', orders: 'Đơn hàng', invoices: 'Hóa đơn', returns: 'Trả hàng',
-  promotions: 'Khuyến mãi', notices: 'Thông báo', 'live-chat': 'Chat bác sĩ', 'pos-customers': 'Thành viên (POS)',
+  promotions: 'Khuyến mãi', notices: 'Thông báo', 'live-chat': 'Chat dược sĩ', 'pos-customers': 'Thành viên (POS)',
   'partners-customer': 'Khách hàng', 'partners-employee': 'Nhân viên', 'partners-supplier': 'Nhà cung cấp',
   'inventory-stock': 'Tồn kho theo lô', 'inventory-receipts': 'Phiếu nhập', 'inventory-issues': 'Phiếu xuất',
   'inventory-transfers': 'Điều chuyển kho', 'inventory-stocktakes': 'Kiểm kê', settings: 'Cài đặt hệ thống',
-  'chatbot-medicines': 'Dữ liệu chatbot', doctors: 'Danh sách bác sĩ',
+  'chatbot-medicines': 'Dữ liệu chatbot', doctors: 'Danh sách dược sĩ tư vấn',
 }
 
 export function AccountManagement({ currentUser }: { currentUser: SessionUser }) {
@@ -39,9 +39,9 @@ export function AccountManagement({ currentUser }: { currentUser: SessionUser })
 
   const isAdmin = currentUser.role === 'admin'
   const labelOf = (role: string) => permissions.find(p => p.role === role)?.label || role
-  /** Vai trò mà người đang đăng nhập được phép gán (quản lý không gán được admin/manager). */
-  const assignableRoles = ROLE_ORDER.filter(r => isAdmin || !['admin', 'manager'].includes(r))
-  const canManage = (account: Account) => isAdmin || !['admin', 'manager'].includes(account.role)
+  /** Vai trò mà người đang đăng nhập được phép gán (chỉ Quản trị viên). */
+  const assignableRoles = isAdmin ? ROLE_ORDER : []
+  const canManage = (_account: Account) => isAdmin
 
   async function load() {
     setLoadState('loading')
@@ -115,7 +115,7 @@ export function AccountManagement({ currentUser }: { currentUser: SessionUser })
         <div className="card"><span className="account-stat-icon amber"><Icon name="shield" /></span><div><small>Tài khoản bị khóa</small><strong>{accounts.filter(a => a.status === 'locked').length}</strong><em>Không thể đăng nhập</em></div></div>
       </div>
       <section className="card accounts-card">
-        <div className="supabase-sync-status"><Icon name="shield" size={14} /><span>{loadState === 'loading' ? 'Đang tải từ máy chủ...' : `${accounts.length} tài khoản từ máy chủ PHARMASOFT`}{!isAdmin && ' • Quản lý cửa hàng không chỉnh sửa được tài khoản Quản trị viên / Quản lý'}</span></div>
+        <div className="supabase-sync-status"><Icon name="shield" size={14} /><span>{loadState === 'loading' ? 'Đang tải từ máy chủ...' : `${accounts.length} tài khoản từ máy chủ PHARMASOFT`}</span></div>
         <div className="accounts-toolbar">
           <div className="table-search account-search"><Icon name="search" size={17} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Tìm theo tên, username hoặc email..." /></div>
           <select value={roleFilter} onChange={e => setRoleFilter(e.target.value)}><option value="all">Tất cả vai trò</option>{ROLE_ORDER.map(r => <option key={r} value={r}>{labelOf(r)}</option>)}</select>

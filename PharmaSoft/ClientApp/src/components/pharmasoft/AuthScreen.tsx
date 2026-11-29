@@ -160,7 +160,7 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: (result: Logi
   return <div className="demo-auth-shell">
     <section className="demo-auth-visual">
       <div className="auth-brand"><div className="brand__mark" /><div><strong>PHARMASOFT</strong><span>Quản lý nhà thuốc thông minh</span></div></div>
-      <div className="demo-auth-visual__content"><span><Icon name="shield" size={16} /> PHARMACY OPERATIONS PLATFORM</span><strong>Vận hành nhà thuốc<br />chính xác mỗi ngày.</strong><p>Một không gian thống nhất cho bán hàng, tồn kho, dược sĩ và chăm sóc khách hàng.</p><div><div><Icon name="activity" /><span><strong>20+ phân hệ</strong><small>Đầy đủ quy trình vận hành</small></span></div><div><Icon name="users" /><span><strong>7 vai trò</strong><small>Phân quyền kiểm tra trên server</small></span></div></div></div>
+      <div className="demo-auth-visual__content"><span><Icon name="shield" size={16} /> PHARMACY OPERATIONS PLATFORM</span><strong>Vận hành nhà thuốc<br />chính xác mỗi ngày.</strong><p>Một không gian thống nhất cho bán hàng, tồn kho, dược sĩ và chăm sóc khách hàng.</p><div><div><Icon name="activity" /><span><strong>20+ phân hệ</strong><small>Đầy đủ quy trình vận hành</small></span></div><div><Icon name="users" /><span><strong>4 vai trò</strong><small>Phân quyền kiểm tra trên server</small></span></div></div></div>
       <div className="demo-auth-disclaimer"><Icon name="shield" /><span><strong>Bảo mật</strong> Mật khẩu được mã hóa trên máy chủ, phiên đăng nhập dùng token và tự hết hạn.</span></div>
     </section>
     <section className="demo-auth-panel"><div className={`demo-auth-card ${view === 'register' ? 'wide' : ''}`}>

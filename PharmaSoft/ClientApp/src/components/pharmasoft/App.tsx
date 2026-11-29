@@ -108,7 +108,7 @@ const navGroups = [
   ]},
   { label: 'HỆ THỐNG', items: [
     ['Báo cáo – Thống kê', 'chart'], ['Quản lý tài khoản', 'shield'], ['Nhật ký hoạt động', 'activity'], ['Chatbot tư vấn thuốc', 'bot'],
-    ['Chat bác sĩ', 'doctor'], ['Thông báo', 'bell'], ['Cài đặt hệ thống', 'settings'], ['Tài liệu bàn giao', 'file'],
+    ['Chat dược sĩ', 'doctor'], ['Thông báo', 'bell'], ['Cài đặt hệ thống', 'settings'], ['Tài liệu bàn giao', 'file'],
   ]},
 ] as { label: string; items: [string, IconName][] }[]
 
@@ -135,7 +135,7 @@ const pageDescriptions: Record<string, string> = {
   'Khuyến mãi': 'Tạo mã giảm giá, theo dõi lượt dùng và thời gian áp dụng.',
   'Báo cáo – Thống kê': 'Báo cáo doanh thu, tồn kho, khách hàng, nhân viên; xuất Excel và in.',
   'Chatbot tư vấn thuốc': 'Hỏi đáp nhanh về thuốc, liều dùng và lưu ý khi sử dụng.',
-  'Chat bác sĩ': 'Trao đổi trực tiếp với bác sĩ để được tư vấn sức khỏe.',
+  'Chat dược sĩ': 'Trao đổi trực tiếp với dược sĩ để được tư vấn cách dùng thuốc.',
   'Thông báo': 'Thông báo về đơn hàng, khuyến mãi và cảnh báo kho.',
   'Cài đặt hệ thống': 'Thông tin nhà thuốc, bảo mật, sao lưu và nhật ký hệ thống.',
   'Tài liệu bàn giao': 'Tài liệu kỹ thuật: cơ sở dữ liệu, API và kịch bản kiểm thử.',
@@ -270,8 +270,8 @@ function ManagementApp({ user, onLogout, onUserChange }: { user: SessionUser; on
     return false
   }
 
-  const heading = active === 'Tổng quan' ? (user.role==='admin'||user.role==='manager'?'Tổng quan nhà thuốc':`Tổng quan ${user.roleLabel.toLowerCase()}`) : active
-  const showReportActions = active === 'Tổng quan' && (user.role === 'admin' || user.role === 'manager')
+  const heading = active === 'Tổng quan' ? (user.role==='admin'?'Tổng quan nhà thuốc':`Tổng quan ${user.roleLabel.toLowerCase()}`) : active
+  const showReportActions = active === 'Tổng quan' && user.role === 'admin'
 
   return <div className="app-shell">
     <Sidebar active={active} onSelect={navigate} mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} allowed={user.menus} />
@@ -314,8 +314,8 @@ function ManagementApp({ user, onLogout, onUserChange }: { user: SessionUser; on
         <ErrorBoundary resetKey={active}>{active==='Hồ sơ cá nhân'?<UserProfile user={user} onUpdated={onUserChange}/>
         :active === 'Quản lý tài khoản' ? <AccountManagement currentUser={user} />
         : ['Cửa hàng thuốc','Giỏ hàng','Đơn hàng & Hóa đơn'].includes(active)?<CustomerStore key={active} user={user} initialView={active==='Giỏ hàng'?'cart':active==='Đơn hàng & Hóa đơn'?'orders':'store'} initialOrderId={navigationTarget?.route===active&&['order','invoice'].includes(navigationTarget.kind)?navigationTarget.record:undefined} initialProductId={['product','promotion'].includes(navigationTarget?.kind||'')?navigationTarget?.record:undefined}/>
-        :active === 'Tổng quan' ? (user.role==='admin'||user.role==='manager'?<Dashboard onNavigate={navigate}/>:<RoleDashboard user={user} onNavigate={navigate}/>)
-        : ['Quản lý thuốc', 'Danh mục thuốc'].includes(active) ? <MedicineManagement key={active} initialTab={active === 'Danh mục thuốc' ? 'categories' : 'medicines'} initialScanCode={navigationTarget?.route===active&&navigationTarget.kind==='product'?navigationTarget.record:undefined} canViewHistory={user.role==='admin'||user.role==='manager'||user.menus.includes('Quản lý thuốc')} />
+        :active === 'Tổng quan' ? (user.role==='admin'?<Dashboard onNavigate={navigate}/>:<RoleDashboard user={user} onNavigate={navigate}/>)
+        : ['Quản lý thuốc', 'Danh mục thuốc'].includes(active) ? <MedicineManagement key={active} initialTab={active === 'Danh mục thuốc' ? 'categories' : 'medicines'} initialScanCode={navigationTarget?.route===active&&navigationTarget.kind==='product'?navigationTarget.record:undefined} canViewHistory={user.role==='admin'||user.menus.includes('Quản lý thuốc')} />
         : ['Nhà cung cấp','Khách hàng','Nhân viên'].includes(active) ? <BusinessPartners key={active} mode={active === 'Nhà cung cấp' ? 'supplier' : active === 'Khách hàng' ? 'customer' : 'employee'} />
         : active === 'Bán hàng' ? <SalesPOS />
         : ['Quản lý kho', 'Nhập hàng', 'Xuất hàng', 'Kiểm kê kho'].includes(active) ? <InventoryManagement key={active} initialTab={active === 'Nhập hàng' ? 'receipts' : active === 'Xuất hàng' ? 'issues' : active === 'Kiểm kê kho' ? 'stocktakes' : 'overview'} />
@@ -323,7 +323,7 @@ function ManagementApp({ user, onLogout, onUserChange }: { user: SessionUser; on
         : active === 'Nhật ký hoạt động' ? <AuditLog />
         : active === 'Báo cáo – Thống kê' ? <ReportsAnalytics />
         : active === 'Chatbot tư vấn thuốc' ? <MedicineChatbot onNavigate={navigate} />
-        : active === 'Chat bác sĩ' ? <DoctorChat defaultPortal={user.role==='doctor'?'doctor':'customer'} demoDoctorAuthenticated={user.role==='doctor'} />
+        : active === 'Chat dược sĩ' ? <DoctorChat staff={user.role==='pharmacist'||user.role==='admin'} userName={user.name} userInitials={user.initials} />
         : active === 'Thông báo' ? <NotificationCenter onUnreadChange={()=>{}} onNavigate={navigate} canEdit={user.role!=='customer'} />
         : active === 'Cài đặt hệ thống' ? <SystemSettings />
         : active === 'Tài liệu bàn giao' ? <DeveloperHandoff onNavigate={navigate} />

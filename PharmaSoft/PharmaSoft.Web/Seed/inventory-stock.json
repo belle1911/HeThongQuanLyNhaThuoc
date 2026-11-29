@@ -22,6 +22,17 @@
     "status": "Còn hàng"
   },
   {
+    "id": "MED-0001",
+    "name": "Panadol Extra 500mg",
+    "batch": "LO-2411C20",
+    "warehouse": "Kho chi nhánh 02",
+    "quantity": 62,
+    "minimum": 50,
+    "expiry": "20/03/2028",
+    "price": 35500,
+    "status": "Còn hàng"
+  },
+  {
     "id": "MED-0002",
     "name": "Augmentin 625mg",
     "batch": "AUG-2410-08",
@@ -75,5 +86,71 @@
     "expiry": "04/04/2025",
     "price": 47000,
     "status": "Đã hết hạn"
+  },
+  {
+    "id": "MED-0005",
+    "name": "Omeprazol 20mg",
+    "batch": "OM-2503-28",
+    "warehouse": "Kho trung tâm",
+    "quantity": 96,
+    "minimum": 25,
+    "expiry": "28/03/2028",
+    "price": 48000,
+    "status": "Còn hàng"
+  },
+  {
+    "id": "MED-0006",
+    "name": "Efferalgan 500mg",
+    "batch": "EF-2411-15",
+    "warehouse": "Kho trung tâm",
+    "quantity": 118,
+    "minimum": 30,
+    "expiry": "15/11/2027",
+    "price": 41000,
+    "status": "Còn hàng"
+  },
+  {
+    "id": "MED-0009",
+    "name": "Salonpas Hisamitsu",
+    "batch": "SA-2502-16",
+    "warehouse": "Kho chi nhánh 02",
+    "quantity": 148,
+    "minimum": 30,
+    "expiry": "16/02/2028",
+    "price": 28000,
+    "status": "Còn hàng"
+  },
+  {
+    "id": "MED-0010",
+    "name": "Boganic Traphaco",
+    "batch": "BO-2412-08",
+    "warehouse": "Kho trung tâm",
+    "quantity": 74,
+    "minimum": 20,
+    "expiry": "08/12/2027",
+    "price": 105000,
+    "status": "Còn hàng"
+  },
+  {
+    "id": "MED-0011",
+    "name": "Oresol 245",
+    "batch": "OR-2406-25",
+    "warehouse": "Kho trung tâm",
+    "quantity": 320,
+    "minimum": 100,
+    "expiry": "25/06/2027",
+    "price": 4800,
+    "status": "Còn hàng"
+  },
+  {
+    "id": "MED-0012",
+    "name": "Khẩu trang y tế 4 lớp",
+    "batch": "KT-2501-01",
+    "warehouse": "Kho trung tâm",
+    "quantity": 84,
+    "minimum": 20,
+    "expiry": "Không áp dụng",
+    "price": 40000,
+    "status": "Còn hàng"
   }
 ]

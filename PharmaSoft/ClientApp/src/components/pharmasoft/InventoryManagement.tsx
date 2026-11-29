@@ -25,6 +25,19 @@ type Stock={id:string;name:string;batch:string;warehouse:string;quantity:number;
 type Receipt={id:string;supplier:string;employee:string;date:string;medicine:string;batch:string;manufactured:string;expiry:string;quantity:number;price:number;status:string}
 type Issue={id:string;reason:string;employee:string;date:string;medicine:string;batch:string;quantity:number;status:string}
 type Transfer={id:string;source:string;destination:string;medicine:string;batch:string;quantity:number;date:string;status:string}
+/** Tổng số lượng còn hạn của một thuốc (bằng tồn bán hàng của sản phẩm). */
+function sellable(stock:Stock[],medicine:string){return stock.filter(s=>s.name===medicine&&!isExpired(s.expiry)).reduce((sum,s)=>sum+s.quantity,0)}
+/** Duyệt kiểm kê: tổng các lô của thuốc trong kho bằng số thực tế. Thiếu thì trừ lô hết hạn sớm nhất trước, thừa thì cộng vào lô hết hạn muộn nhất. */
+function applyStocktake(stock:Stock[],medicine:string,warehouse:string,actual:number):Stock[]{
+  const time=(s:Stock)=>parseVnDate(s.expiry)?.getTime()??Number.MAX_SAFE_INTEGER
+  const lots=stock.filter(s=>s.name===medicine&&s.warehouse===warehouse).sort((a,b)=>time(a)-time(b))
+  if(!lots.length)return stock
+  let diff=actual-lots.reduce((sum,s)=>sum+s.quantity,0)
+  const next=new Map<Stock,number>()
+  if(diff>0)next.set(lots[lots.length-1],lots[lots.length-1].quantity+diff)
+  else for(const lot of lots){if(diff>=0)break;const take=Math.min(lot.quantity,-diff);next.set(lot,lot.quantity-take);diff+=take}
+  return stock.map(s=>next.has(s)?{...s,quantity:next.get(s)!}:s)
+}
 type Stocktake={id:string;warehouse:string;date:string;employee:string;medicine:string;system:number;actual:number;price:number;reason:string;status:string}
 
 const money=(value:number)=>`${Math.round(value).toLocaleString('vi-VN')} VNĐ`
@@ -60,7 +73,7 @@ export function InventoryManagement({initialTab}:{initialTab:Tab}){
     if(tab==='receipts'){const record:Receipt={id:get('id')||nextDocumentCode('PN',receipts.map(r=>r.id)),supplier:get('supplier'),employee:editing&&selected&&'employee'in selected?selected.employee:employee,date:get('date')||todayVN(),medicine:get('medicine'),batch:get('batch'),manufactured:get('manufactured'),expiry:get('expiry'),quantity:qty,price,status:'Bản nháp'};setReceipts(editing&&selected?receipts.map(r=>r.id===selected.id?record:r):[record,...receipts])}
     if(tab==='issues'){const record:Issue={id:get('id')||nextDocumentCode('PX',issues.map(r=>r.id)),reason:get('reason'),employee:editing&&selected&&'employee'in selected?selected.employee:employee,date:get('date')||todayVN(),medicine:get('medicine'),batch:get('batch'),quantity:qty,status:'Bản nháp'};setIssues(editing&&selected?issues.map(r=>r.id===selected.id?record:r):[record,...issues])}
     if(tab==='transfers'){const record:Transfer={id:get('id')||nextDocumentCode('DC',transfers.map(r=>r.id),3),source:get('source'),destination:get('destination'),medicine:get('medicine'),batch:get('batch'),quantity:qty,date:get('date')||todayVN(),status:'Chờ xác nhận'};setTransfers([record,...transfers])}
-    if(tab==='stocktakes'){const target=stock.find(s=>s.name===get('medicine'));const record:Stocktake={id:get('id')||nextDocumentCode('KK',stocktakes.map(r=>r.id),3),warehouse:get('warehouse'),date:get('date')||todayVN(),employee,medicine:get('medicine'),system:target?.quantity||0,actual:qty,price:target?.price||0,reason:get('reason'),status:'Chờ duyệt'};setStocktakes([record,...stocktakes])}
+    if(tab==='stocktakes'){const lots=stock.filter(s=>s.name===get('medicine')&&s.warehouse===get('warehouse'));const target=lots[0]||stock.find(s=>s.name===get('medicine'));const record:Stocktake={id:get('id')||nextDocumentCode('KK',stocktakes.map(r=>r.id),3),warehouse:get('warehouse'),date:get('date')||todayVN(),employee,medicine:get('medicine'),system:lots.reduce((sum,l)=>sum+l.quantity,0),actual:qty,price:target?.price||0,reason:get('reason'),status:'Chờ duyệt'};setStocktakes([record,...stocktakes])}
     setDialog(null);notify(editing?'Đã cập nhật chứng từ':'Đã tạo chứng từ mới')
   }
   function processRecord(){
@@ -69,7 +82,7 @@ export function InventoryManagement({initialTab}:{initialTab:Tab}){
     if(tab==='receipts'&&'supplier'in selected){if(selected.status==='Đã nhập kho'){setDialog(null);return}if(!commerce.products.some(p=>p.name.trim().toLowerCase()===selected.medicine.trim().toLowerCase())){notify(`${selected.medicine} chưa có trong danh mục thuốc. Hãy thêm thuốc trước khi nhập kho.`);setDialog(null);return}commerce.adjustStock({name:selected.medicine},selected.quantity);setReceipts(receipts.map(r=>r.id===selected.id?{...r,status:'Đã nhập kho'}:r));const existing=stock.find(s=>s.name===selected.medicine&&s.batch===selected.batch);setStock(existing?stock.map(s=>s===existing?{...s,quantity:s.quantity+selected.quantity}:s):[...stock,{id:commerce.products.find(p=>p.name.trim().toLowerCase()===selected.medicine.trim().toLowerCase())?.id||`MED-NEW-${Date.now()}`,name:selected.medicine,batch:selected.batch,warehouse:'Kho trung tâm',quantity:selected.quantity,minimum:20,expiry:selected.expiry,price:selected.price,status:'Còn hàng'}])}
     if(tab==='issues'&&'reason'in selected&&'batch'in selected&&'quantity'in selected){const batch=stock.find(s=>s.batch===selected.batch);if(batch&&selected.quantity>batch.quantity){notify('Số lượng xuất vượt quá tồn kho hiện có');setDialog(null);return}if(selected.status==='Đã duyệt'){setDialog(null);return}commerce.adjustStock({name:selected.medicine},-selected.quantity);setIssues(issues.map(r=>r.id===selected.id?{...r,status:'Đã duyệt'}:r));setStock(stock.map(s=>s.batch===selected.batch?{...s,quantity:s.quantity-selected.quantity}:s))}
     if(tab==='transfers'&&'source'in selected){const batch=stock.find(s=>s.batch===selected.batch&&s.warehouse===selected.source);if(batch&&selected.quantity>batch.quantity){notify('Số lượng điều chuyển vượt quá tồn kho nguồn');setDialog(null);return}if(!batch){notify('Không tìm thấy lô cần điều chuyển ở kho nguồn');setDialog(null);return}setTransfers(transfers.map(r=>r.id===selected.id?{...r,status:'Đã hoàn tất'}:r));const destination=stock.find(s=>s.batch===selected.batch&&s.warehouse===selected.destination);/* Kho đích chưa có lô này thì tạo lô mới, không để mất số lượng */setStock(destination?stock.map(s=>s===batch?{...s,quantity:s.quantity-selected.quantity}:s===destination?{...s,quantity:s.quantity+selected.quantity}:s):[...stock.map(s=>s===batch?{...s,quantity:s.quantity-selected.quantity}:s),{...batch,warehouse:selected.destination,quantity:selected.quantity}])}
-    if(tab==='stocktakes'&&'actual'in selected){if(selected.status==='Đã duyệt'){setDialog(null);return}commerce.adjustStock({name:selected.medicine},selected.actual-selected.system);setStocktakes(stocktakes.map(r=>r.id===selected.id?{...r,status:'Đã duyệt'}:r));setStock(stock.map(s=>s.name===selected.medicine&&s.warehouse===selected.warehouse?{...s,quantity:selected.actual}:s))}
+    if(tab==='stocktakes'&&'actual'in selected){if(selected.status==='Đã duyệt'){setDialog(null);return}const next=applyStocktake(stock,selected.medicine,selected.warehouse,selected.actual);commerce.adjustStock({name:selected.medicine},sellable(next,selected.medicine)-sellable(stock,selected.medicine));setStocktakes(stocktakes.map(r=>r.id===selected.id?{...r,status:'Đã duyệt'}:r));setStock(next)}
     setDialog(null);notify(tab==='receipts'?'Đã xác nhận nhập kho và tăng tồn':tab==='issues'?'Đã duyệt xuất kho và giảm tồn':tab==='transfers'?'Điều chuyển kho đã hoàn tất':'Đã duyệt chênh lệch kiểm kê')
   }
   function cancelRecord(){if(!selected)return;if(tab==='receipts')setReceipts(receipts.map(r=>r.id===selected.id?{...r,status:'Đã hủy'}:r));if(tab==='issues')setIssues(issues.map(r=>r.id===selected.id?{...r,status:'Đã hủy'}:r));if(tab==='transfers')setTransfers(transfers.map(r=>r.id===selected.id?{...r,status:'Đã hủy'}:r));setDialog(null);notify('Đã hủy chứng từ')}
@@ -85,7 +98,7 @@ export function InventoryManagement({initialTab}:{initialTab:Tab}){
     {dialog==='confirm'&&selected&&<ConfirmProcess tab={tab} item={selected} onClose={()=>setDialog('detail')} onConfirm={processRecord}/>}
     {dialog==='cancel'&&selected&&<div className="dialog-layer"><section className="confirm-dialog"><span className="confirm-icon red"><Icon name="close"/></span><h2>Hủy chứng từ?</h2><p>Chứng từ <strong>{selected.id}</strong> sẽ chuyển sang trạng thái đã hủy và không làm thay đổi số lượng tồn kho.</p><div><Button variant="secondary" onClick={()=>setDialog('detail')}>Quay lại</Button><button className="danger-button" onClick={cancelRecord}>Xác nhận hủy</button></div></section></div>}
     {dialog==='batch'&&selected&&'warehouse'in selected&&<BatchInventoryDetail item={selected as Stock} onClose={()=>setDialog(null)}/>}
-    {toast&&<div className="toast"><span><Icon name="check"/></span><div><strong>{toast}</strong><small>Tồn kho mô phỏng đã được cập nhật.</small></div><button onClick={()=>setToast('')}><Icon name="close"/></button></div>}
+    {toast&&<div className="toast"><span><Icon name="check"/></span><div><strong>{toast}</strong><small>Tồn kho đã được cập nhật.</small></div><button onClick={()=>setToast('')}><Icon name="close"/></button></div>}
   </div>
 }
 

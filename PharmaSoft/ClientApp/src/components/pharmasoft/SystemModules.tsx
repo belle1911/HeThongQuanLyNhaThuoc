@@ -99,7 +99,7 @@ const settingsTabs:{id:SettingsTab;label:string;icon:IconName;description:string
 ]
 type AuditView={id:string;user:string;action:string;module:string;record:string;time:string;previous:string;next:string;ip:string}
 const AUDIT_ACTIONS:Record<string,string>={CREATE:'Tạo mới',UPDATE:'Cập nhật',DELETE:'Xóa',SEED:'Khởi tạo',BULK:'Cập nhật hàng loạt',REPLACE:'Thay thế'}
-const AUDIT_MODULES:Record<string,string>={products:'Quản lý thuốc',categories:'Danh mục thuốc',orders:'Đơn hàng',invoices:'Hóa đơn',returns:'Trả hàng',promotions:'Khuyến mãi',notices:'Thông báo','live-chat':'Chat bác sĩ','pos-customers':'Khách hàng POS','partners-customer':'Khách hàng','partners-employee':'Nhân viên','partners-supplier':'Nhà cung cấp','inventory-stock':'Tồn kho','inventory-receipts':'Nhập kho','inventory-issues':'Xuất kho','inventory-transfers':'Điều chuyển kho','inventory-stocktakes':'Kiểm kê',settings:'Cài đặt hệ thống'}
+const AUDIT_MODULES:Record<string,string>={products:'Quản lý thuốc',categories:'Danh mục thuốc',orders:'Đơn hàng',invoices:'Hóa đơn',returns:'Trả hàng',promotions:'Khuyến mãi',notices:'Thông báo','live-chat':'Chat dược sĩ','pos-customers':'Khách hàng POS','partners-customer':'Khách hàng','partners-employee':'Nhân viên','partners-supplier':'Nhà cung cấp','inventory-stock':'Tồn kho','inventory-receipts':'Nhập kho','inventory-issues':'Xuất kho','inventory-transfers':'Điều chuyển kho','inventory-stocktakes':'Kiểm kê',settings:'Cài đặt hệ thống'}
 /** Nhật ký thật từ máy chủ (/api/audit). */
 function useAuditRows(enabled:boolean){
   const [rows,setRows]=useState<AuditView[]>([])

@@ -2,7 +2,7 @@
  * Kiểu dữ liệu tài khoản. Danh sách tài khoản, vai trò, menu được phép truy cập
  * đều do backend trả về (/api/auth/login, /api/auth/me) — không còn viết cứng ở giao diện.
  */
-export type RoleKey = 'admin' | 'manager' | 'pharmacist' | 'cashier' | 'warehouse' | 'doctor' | 'customer'
+export type RoleKey = 'admin' | 'pharmacist' | 'warehouse' | 'customer'
 
 export type SessionUser = {
   id: string; username: string; name: string; initials: string; role: RoleKey; roleLabel: string
@@ -18,4 +18,4 @@ export type SessionUser = {
 }
 
 export const roleIcon = (role: string) =>
-  role === 'admin' ? 'shield' : role === 'manager' ? 'store' : role === 'pharmacist' || role === 'doctor' ? 'doctor' : role === 'cashier' ? 'cart' : role === 'warehouse' ? 'archive' : 'customers'
+  role === 'admin' ? 'shield' : role === 'pharmacist' ? 'doctor' : role === 'warehouse' ? 'archive' : 'customers'

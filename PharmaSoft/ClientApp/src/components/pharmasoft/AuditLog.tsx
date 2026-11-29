@@ -17,7 +17,7 @@ const collectionLabel: Record<string, string> = {
   users: 'Tài khoản', commerce: 'Cửa hàng', categories: 'Danh mục thuốc', invoices: 'Hóa đơn', promotions: 'Khuyến mãi',
   returns: 'Trả hàng', 'inventory-stock': 'Tồn kho', 'inventory-receipts': 'Nhập hàng', 'inventory-issues': 'Xuất hàng',
   'inventory-transfers': 'Điều chuyển', 'inventory-stocktakes': 'Kiểm kê', 'pos-products': 'Sản phẩm bán hàng',
-  'pos-customers': 'Khách hàng bán hàng', notices: 'Thông báo', 'live-chat': 'Chat bác sĩ',
+  'pos-customers': 'Khách hàng bán hàng', notices: 'Thông báo', 'live-chat': 'Chat dược sĩ',
   'partners-supplier': 'Nhà cung cấp', 'partners-customer': 'Khách hàng', 'partners-employee': 'Nhân viên',
   products: 'Thuốc', orders: 'Đơn hàng', doctors: 'Bác sĩ', 'chatbot-medicines': 'Dữ liệu chatbot',
 }
