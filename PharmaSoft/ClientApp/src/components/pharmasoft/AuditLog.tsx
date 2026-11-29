@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Badge, Button, Icon } from './App'
 import { fetchAudit, type AuditRow } from '@/lib/persist'
+import { AUDIT_COLUMNS, exportToExcel } from '@/lib/excel'
+import { Pagination, usePagination } from './Pagination'
 
 const actionLabel: Record<string, { text: string; kind: string }> = {
   CREATE: { text: 'Thêm mới', kind: 'ok' },
@@ -40,6 +42,10 @@ export function AuditLog() {
   const filtered = useMemo(() => rows.filter(r =>
     (action === 'Tất cả' || r.action === action) &&
     `${r.actor} ${r.summary ?? ''} ${labelOf(r.collection)} ${r.entityId ?? ''}`.toLowerCase().includes(query.toLowerCase())), [rows, action, query])
+  const pg = usePagination(filtered, `${query}|${action}`)
+  function handleExport() {
+    exportToExcel(AUDIT_COLUMNS, filtered.map(r => ({ time: new Date(r.at).toLocaleString('vi-VN'), actor: r.actor, action: (actionLabel[r.action] ?? { text: r.action }).text, module: labelOf(r.collection), detail: `${r.summary ?? ''}${r.entityId ? ` (Mã: ${r.entityId})` : ''}` })), 'nhat-ky-hoat-dong')
+  }
 
   return <div className="account-module">
     <section className="card accounts-card">
@@ -48,16 +54,18 @@ export function AuditLog() {
         <select value={action} onChange={e => setAction(e.target.value)}>
           <option>Tất cả</option>{Object.entries(actionLabel).map(([k, v]) => <option key={k} value={k}>{v.text}</option>)}
         </select>
-        <Button variant="secondary" icon="download" onClick={load}>Làm mới</Button>
+        <Button variant="secondary" icon="download" onClick={handleExport}>Xuất Excel</Button>
+        <Button variant="secondary" icon="activity" onClick={load}>Làm mới</Button>
       </div>
       {state === 'error' && <p style={{ padding: 16 }}>Không tải được nhật ký. Hãy chạy ứng dụng bằng ASP.NET Core (dotnet run) để có lịch sử thay đổi.</p>}
       <div className="table-scroll">
         <table className="accounts-table">
-          <thead><tr><th>Thời gian</th><th>Người thực hiện</th><th>Thao tác</th><th>Phân hệ</th><th>Nội dung</th><th></th></tr></thead>
+          <thead><tr><th>STT</th><th>Thời gian</th><th>Người thực hiện</th><th>Thao tác</th><th>Phân hệ</th><th>Nội dung</th><th></th></tr></thead>
           <tbody>
-            {filtered.map(r => {
+            {pg.items.map((r, i) => {
               const a = actionLabel[r.action] ?? { text: r.action, kind: 'info' }
               return <tr key={r.id}>
+                <td className="stt-cell">{pg.start + i + 1}</td>
                 <td>{new Date(r.at).toLocaleString('vi-VN')}</td>
                 <td><strong>{r.actor}</strong></td>
                 <td><Badge kind={a.kind}>{a.text}</Badge></td>
@@ -66,11 +74,11 @@ export function AuditLog() {
                 <td>{(r.oldValue || r.newValue) && <button className="link-button" onClick={() => setOpen(r)}>Chi tiết</button>}</td>
               </tr>
             })}
-            {state === 'ok' && filtered.length === 0 && <tr><td colSpan={6} style={{ textAlign: 'center', padding: 24 }}>Chưa có lịch sử thay đổi.</td></tr>}
+            {state === 'ok' && filtered.length === 0 && <tr><td colSpan={7} style={{ textAlign: 'center', padding: 24 }}>Chưa có lịch sử thay đổi.</td></tr>}
           </tbody>
         </table>
       </div>
-      <div className="pagination"><span>Hiển thị <strong>{filtered.length}</strong> / {rows.length} bản ghi gần nhất</span></div>
+      <Pagination page={pg.page} totalPages={pg.totalPages} total={filtered.length} shown={pg.items.length} noun="bản ghi" onPage={pg.setPage} />
     </section>
 
     {open && <div className="dialog-backdrop" onClick={() => setOpen(null)}>
