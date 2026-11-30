@@ -18,7 +18,7 @@
 - Mã nguồn nằm trong repo `HeThongQuanLyNhaThuoc/PharmaSoft` (xem `PharmaSoft/README.md`):
   - `PharmaSoft.Web/` — Backend ASP.NET Core (.NET 8), API `/api/auth`, `/api/users`, `/api/shop`, `/api/pos`, `/api/orders`, `/api/search`, `/api/notices`, `/api/mail`, `/api/data`, `/api/audit`, `/api/health` (tài liệu tại `/api-docs`). Dữ liệu mẫu ở `PharmaSoft.Web/Seed`.
   - `ClientApp/` — Frontend React + Vite + Tailwind CSS (thiết kế từ Figma), build ra `PharmaSoft.Web/wwwroot`.
-  - `Database/` — Oracle 23ai (28 bảng, Duality View), chạy bằng Docker. Chạy web trên Oracle ở máy: `PharmaSoft/run-oracle.ps1` (dữ liệu web lưu ở `APP_COLLECTIONS`, tự chép sang 26 bảng quan hệ). Bản online (Render) vẫn lưu file JSON.
+  - `Database/` — Oracle 23ai (28 bảng, Duality View), chạy bằng Docker. Chạy web trên Oracle ở máy: `PharmaSoft/run-oracle.ps1` (dữ liệu web lưu ở `APP_COLLECTIONS`, tự chép sang 26 bảng quan hệ). Bản online (Render) lưu vào PostgreSQL trên Neon (biến `DATABASE_URL`).
   - `PharmaSoft.Tests/` — test xUnit cho phần chép dữ liệu sang Oracle (`dotnet test PharmaSoft/PharmaSoft.Tests`).
 
 ## Bản deploy
@@ -31,9 +31,9 @@
 | Mã nguồn (GitHub) | https://github.com/belle1911/HeThongQuanLyNhaThuoc |
 
 - Giao diện: Vercel, project `pharmasoft-08`, build từ bản fork `phuocbinh2106/HeThongQuanLyNhaThuoc` (Root Directory `PharmaSoft/ClientApp`). Biến môi trường: `BACKEND_URL`, `PROXY_KEY`.
-- Backend: Render, Web Service `pharmasoft08` (Docker, Root Directory `PharmaSoft`, gói Free). Biến môi trường: `PORT=8080`, `Proxy__Key` (trùng `PROXY_KEY` trên Vercel).
+- Backend: Render, Web Service `pharmasoft08` (Docker, Root Directory `PharmaSoft`, gói Free). Biến môi trường: `PORT=8080`, `Proxy__Key` (trùng `PROXY_KEY` trên Vercel), `DATABASE_URL` (chuỗi kết nối Neon, không ghi vào repo).
 - Cập nhật bản online: merge vào `belle1911/main` → **Sync fork** trên `phuocbinh2106` → Vercel và Render tự build lại.
-- Render miễn phí: server ngủ sau 15 phút không dùng, dữ liệu reset về dữ liệu mẫu (`PharmaSoft.Web/Seed`) mỗi lần khởi động lại.
+- Render miễn phí: server ngủ sau 15 phút không dùng (lần mở đầu chờ 30–60 giây). Dữ liệu lưu ở Neon nên không mất khi ngủ hay deploy; `/api/health` báo `"storage":"Postgres"`. Muốn về dữ liệu mẫu: chạy `DROP TABLE app_collections, app_audit;` trong Neon rồi khởi động lại Render.
 - Chi tiết: `PharmaSoft/DEPLOY_VERCEL.md`.
 
 ## Quy tắc làm việc
