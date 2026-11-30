@@ -82,6 +82,10 @@
 .page { max-width: 1500px; margin: auto; padding: 22px 32px 28px; }
 .breadcrumb { display: flex; align-items: center; gap: 6px; color: #5f6d66; font-size: 13px; font-weight: 600; letter-spacing: .4px; }
 .breadcrumb strong { color: #506057; }
+.breadcrumb__home { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
+.breadcrumb__home:hover { color: #16834a; text-decoration: underline; }
+.payment-success-side { position: relative; }
+.invoice-close { position: absolute; top: 12px; right: 12px; }
 .page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin: 13px 0 23px; }
 .page-heading h1 { margin: 0; font-size: 25px; line-height: 1.3; letter-spacing: -.4px; }
 .page-heading p, .card__header p { margin: 5px 0 0; color: #5f6d66; font-size: 14px; }

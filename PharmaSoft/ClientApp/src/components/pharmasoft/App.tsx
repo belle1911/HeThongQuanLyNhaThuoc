@@ -305,7 +305,7 @@ function ManagementApp({ user, onLogout, onUserChange }: { user: SessionUser; on
       </header>
 
       <div className="page">
-        <div className="breadcrumb"><span>PHARMASOFT</span><Icon name="chevron" size={13} /><strong>{active}</strong></div>
+        <div className="breadcrumb"><button type="button" className="breadcrumb__home" title="Về trang chính" onClick={() => navigate(user.home)}>PHARMASOFT</button><Icon name="chevron" size={13} /><strong>{active}</strong></div>
         <div className="page-heading">
           <div><h1>{heading}</h1><p>{pageDescriptions[active] || 'Theo dõi hoạt động kinh doanh và vận hành trong ngày hôm nay.'}</p></div>
           {showReportActions && user.menus.includes('Báo cáo – Thống kê') && <div className="page-heading__actions"><Button icon="chart" onClick={() => navigate('Báo cáo – Thống kê')}>Xem báo cáo</Button></div>}
